@@ -1,0 +1,68 @@
+{
+ "bmcp": {
+  "git_status": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ],
+  "git_status_second_call": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ],
+  "git_log": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ],
+  "git_log_second_call": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ],
+  "git_show": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ],
+  "git_show_second_call": [
+   "-C",
+   "--git-dir=<repo>/.git",
+   "--git-dir=<repo>/.git"
+  ]
+ },
+ "official": {
+  "git_status": [
+   "version",
+   "version",
+   "-c"
+  ],
+  "git_status_second_call": [
+   "-c"
+  ],
+  "git_log": [
+   "version",
+   "version",
+   "cat-file",
+   "rev-list",
+   "cat-file"
+  ],
+  "git_log_second_call": [
+   "cat-file",
+   "rev-list",
+   "cat-file"
+  ],
+  "git_show": [
+   "version",
+   "version",
+   "cat-file",
+   "cat-file",
+   "-c"
+  ],
+  "git_show_second_call": [
+   "cat-file",
+   "cat-file",
+   "-c"
+  ]
+ }
+}

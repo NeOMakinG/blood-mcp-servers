@@ -5,8 +5,10 @@ Status: accepted (2026-12-24, interest gate passed: go)
 ## Context
 
 Most MCP servers are Node or Python processes that every agent session starts again. Blood
-v0.0.22 ships `pkg/mcp` (MCP revisions 2025-06-18, 2025-11-25 and 2026-07-28, stdio transport)
-and compiles to a single native binary.
+compiles to a single native binary. `pkg/mcp` (MCP revisions 2025-06-18, 2025-11-25 and 2026-07-28, stdio
+transport) exists only on Blood's `dev` branch: **the v0.0.22 release tag does not contain it** (it does contain
+`pkg/jsonrpc`). We therefore vendor `pkg/mcp` at one pinned dev commit (see `vendor/README.md`) and build with the
+v0.0.22 compiler.
 
 ## Step 0 evidence (measured 2026-12-24)
 
@@ -54,6 +56,15 @@ best native alternative.
    Build it only if we beat them on something. Otherwise it ships for one-binary convenience and we
    claim no win over them.
 4. Stretch: `memory` or `sqlite` (read-only by default).
+
+### Git write tools: not in v0.1 (decision)
+
+The official server also has `git_add`, `git_commit`, `git_reset`, `git_create_branch`, `git_checkout` and
+`git_merge`. v0.1 does **not** implement them. This is a real gap against the official server and is stated next
+to the benchmark table in the README. Reasons: each write tool adds argument-injection and hook-execution
+surface (commit, checkout and merge run hooks by default), and read access is what the security model of this
+release is built around. If demand shows, v0.2 may add them behind an explicit `--allow-write` flag, off by
+default, with `--no-verify`-style hook suppression and their own security tests.
 
 ### Non-goals
 
