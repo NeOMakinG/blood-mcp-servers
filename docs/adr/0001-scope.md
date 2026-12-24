@@ -1,0 +1,82 @@
+# ADR 0001: Scope, differentiation and benchmarks
+
+Status: accepted (2026-12-24, interest gate passed: go)
+
+## Context
+
+Most MCP servers are Node or Python processes that every agent session starts again. Blood
+v0.0.22 ships `pkg/mcp` (MCP revisions 2025-06-18, 2025-11-25 and 2026-07-28, stdio transport)
+and compiles to a single native binary.
+
+## Step 0 evidence (measured 2026-12-24)
+
+| Incumbent | Signal |
+|---|---|
+| `modelcontextprotocol/servers` (reference servers, TypeScript and Python) | 93k stars, pushed 2026-12-21. Maintained: `filesystem`, `git`, `fetch`, `memory`, `time`, `sequentialthinking`, `everything`. The `sqlite` server is no longer in the repo. |
+| `@modelcontextprotocol/server-filesystem` (npm) | 1.26M downloads/week |
+| `@modelcontextprotocol/server-memory` (npm) | 203k/week |
+| `mcp-server-fetch` (PyPI) | 205k/week |
+| `mcp-server-git` (PyPI) | 121k/week |
+| `mcp-server-sqlite` (PyPI) | 9k/week (legacy) |
+| `github/github-mcp-server` (Go, native) | 35k stars. GitHub API only, not a filesystem/git/fetch competitor. |
+| `rust-mcp-stack/rust-mcp-filesystem` (Rust, native) | 194 stars, active. **Real competitor on weight for filesystem.** |
+| `mark3labs/mcp-filesystem-server` (Go, native) | 699 stars, last push 2025-11. **Real competitor on weight for filesystem.** |
+| Native git or fetch servers | None found with meaningful adoption. The git and fetch servers people run are Python (`uvx`). |
+
+Baseline on the Linux x86-64 dev box (Node 22, official filesystem server installed, not `npx`): about 87 ms from process
+start to the first `tools/list` answer, 71 MB RSS, 34 MB of `node_modules` (runtime not counted).
+
+**Built-in tools.** Claude Code, Codex and opencode ship their own file, search and git tools, so
+people who only use those harnesses do not need these servers. The weekly downloads come from
+clients without built-ins (Claude Desktop, Cursor, VS Code, Zed, and so on) and from sandboxed or
+multi-agent setups that want strict allowed roots. We say so in the README and make no claim for
+users of the built-ins.
+
+## Decision
+
+**Go.** The demand is large, the incumbents we can replace are Node and Python, and the native
+alternatives are few and only cover filesystem. Differentiation is startup, memory per session and
+install size, each to be proven (or refuted) by measurement against the official server **and** the
+best native alternative.
+
+### In scope (first slice, then in this order)
+
+1. `filesystem`: strict allowed roots. Tool names and arguments match the official server.
+2. `git`: read-mostly operations, no hooks or repo config executed.
+3. `fetch`: web page to markdown, with SSRF protection.
+4. Stretch: `memory` (knowledge graph, same tools as the official one) or `sqlite` (read-only by default).
+
+### Non-goals
+
+- Code index and repo map (`blood-code-index`) and untrusted code execution (`blood-sandbox`) belong
+  to other workers.
+- `jq`-style query, and the stretch servers if time runs out.
+- A C ABI library: skipped unless a user asks. Nobody embeds an MCP server tool set through a C ABI today.
+- Replacing agent built-ins. Windows. Registry publishing.
+
+### Surface: one multi-server binary, `bmcp`
+
+`bmcp fs <roots...>`, `bmcp git`, `bmcp fetch`. Reasons: one artifact to download and sign, shared
+protocol and security code, one release and CI. Cost: a few more KB per server, which the size
+benchmark reports. If the measured size or startup penalty over a single-purpose build is
+significant, we add per-server build targets (`bmcp-fs`) from the same code.
+
+## Benchmarks that prove value (receipts in `bench/receipts.json`, method in `BENCHMARKS.md`)
+
+Same machine, same inputs, same client harness, tools interleaved, repeated runs, medians with spread.
+
+1. Time from process start to the first `tools/list` answer (direct launch of an installed
+   package; `npx`/`uvx` cold download never counted as startup, measured separately).
+2. RSS per session, and with 10 sessions open.
+3. Install size (runtime counted separately and said so).
+4. Tool-call latency (`read_text_file`, `list_directory`, `search_files`, git `status`/`log`).
+
+Stop rule: if no axis shows a measurable win, stop and report.
+
+## Compatibility and security
+
+Revisions 2025-06-18, 2025-11-25 and 2026-07-28 are negotiated by `pkg/mcp`. We test with real
+clients and the MCP Inspector using throwaway configs. Every deviation from the official tool
+names or arguments is listed in `docs/compat.md`. Each server has its own security test suite
+(`docs/security.md`). Fetched pages and file contents are data, and the prompt-injection risk is
+documented for users.
