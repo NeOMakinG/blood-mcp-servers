@@ -9,13 +9,13 @@ For the seven read-only tools it is a drop-in for the official `mcp-server-git` 
 [docs/compat.md](docs/compat.md)); it is **not** a replacement for the official server's write tools.
 
 ## Quick start
-Prebuilt binaries (Linux x86-64, macOS arm64; no Blood toolchain needed, `git` must be on PATH; the Linux binary is built on Ubuntu 24.04 and needs its glibc or newer) are attached to each GitHub release with a `.sha256` file:
+From source (Blood v0.0.22 and clang; `scripts/install-blood.sh` installs the pinned, checksum-verified toolchain; `git` must be on PATH):
 ```sh
-tar -xzf bmcp-<version>-<platform>.tar.gz
-claude mcp add git -- $PWD/bmcp-<version>-<platform>/bmcp git      # or any MCP client config:
+make                                              # builds build/bmcp
+claude mcp add git -- "$PWD/build/bmcp" git        # or any MCP client config:
 # { "command": "/path/to/bmcp", "args": ["git", "--repository", "/path/to/repo"] }
 ```
-From source (Blood v0.0.22 and clang; `scripts/install-blood.sh` installs the pinned, checksum-verified toolchain): `make` builds `build/bmcp`.
+Prebuilt binaries (Linux x86-64, macOS arm64; no toolchain, `git` on PATH) are planned for the v0.1.0 release, with `.sha256` files. There is no release yet. Linux binaries need glibc 2.34 or newer.
 For the read-only tools, switching from the official `mcp-server-git` is a `command`/`args` change (differences in [docs/compat.md](docs/compat.md)). Tested clients: [docs/clients.md](docs/clients.md).
 
 ## Benchmarks (git, direct launch; full table and caveats in [BENCHMARKS.md](BENCHMARKS.md))
