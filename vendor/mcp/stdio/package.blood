@@ -1,0 +1,16 @@
+/// `mcp.stdio`: bounded newline-delimited JSON-RPC transport for `mcp.Session`
+/// over `std.sys.Stdio` (`namespace mcp.stdio`).
+Package {
+    name: "mcp.stdio"
+    src: "."
+    caps: [.Stdio]
+    test_caps: []
+    deps: [Dep { name: "mcp" }]
+    batches: [
+        Batch {
+            name: "mcp.stdio"
+            include: ["vendor/mcp/stdio/*.blood"]
+            exclude: ["vendor/mcp/stdio/*_tests.blood"]
+        }
+    ]
+}

@@ -1,0 +1,21 @@
+/// `mcp`: pure-Blood, zero-unsafe, sans-I/O Model Context Protocol (MCP) server core
+/// layered on `pkg/jsonrpc` (`namespace mcp`).
+Package {
+    name: "mcp"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "jsonrpc" }]
+    batches: [
+        Batch {
+            name: "mcp"
+            include: ["vendor/mcp/*.blood"]
+            exclude: ["vendor/mcp/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["vendor/mcp/*_tests.blood"]
+        }
+    ]
+}

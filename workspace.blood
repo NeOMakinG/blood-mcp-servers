@@ -1,0 +1,1 @@
+Workspace { members: ["bmcp", "vendor/jsonrpc", "vendor/mcp", "vendor/mcp/stdio"] }
