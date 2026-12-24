@@ -1,0 +1,285 @@
+/// `bmcp git`: read-only Git tools for MCP, named and shaped like the official `mcp-server-git`
+/// (`git_status`, `git_diff_unstaged`, `git_diff_staged`, `git_diff`, `git_log`, `git_show`,
+/// `git_branch`). Write tools are not implemented on purpose; see docs/compat.md.
+namespace bmcp
+
+@derive(std.Json)
+pub struct RepoArgs {
+    pub repo_path: str
+}
+
+@derive(std.Json)
+pub struct DiffArgs {
+    pub repo_path: str
+    pub context_lines: Option<u64> = .None
+}
+
+@derive(std.Json)
+pub struct DiffTargetArgs {
+    pub repo_path: str
+    pub target: str
+    pub context_lines: Option<u64> = .None
+}
+
+@derive(std.Json)
+pub struct LogArgs {
+    pub repo_path: str
+    pub max_count: Option<u64> = .None
+    pub start_timestamp: Option<str> = .None
+    pub end_timestamp: Option<str> = .None
+}
+
+@derive(std.Json)
+pub struct ShowArgs {
+    pub repo_path: str
+    pub revision: str
+}
+
+@derive(std.Json)
+pub struct BranchArgs {
+    pub repo_path: str
+    pub branch_type: str
+    pub contains: Option<str> = .None
+    pub not_contains: Option<str> = .None
+}
+
+priv fn ro_annotations() -> mcp.Tool.Annotations {
+    mcp.Tool.Annotations {
+        read_only_hint: .Some(true),
+        destructive_hint: .Some(false),
+        idempotent_hint: .Some(true),
+        open_world_hint: .Some(false),
+    }
+}
+
+priv fn tool(name: str, desc: str, props: str, required: str) -> mcp.Tool fails { mcp.Error } {
+    let schema = mcp.Schema.parse("{\"type\":\"object\",\"properties\":${props},\"required\":${required}}")?
+    mcp.Tool.new(name.clone(), desc.clone(), move schema).with_annotations(ro_annotations())
+}
+
+priv const P_REPO: str = "\"repo_path\":{\"type\":\"string\",\"description\":\"The path to the Git repository.\"}"
+priv const P_CTX: str = "\"context_lines\":{\"type\":\"integer\",\"default\":3,\"description\":\"Number of context lines.\"}"
+
+pub fn git_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let cat = mcp.Catalog.new(tools: [
+        tool("git_status", "Shows the working tree status", "{${P_REPO}}", "[\"repo_path\"]")?,
+        tool("git_diff_unstaged", "Shows changes in the working directory that are not yet staged", "{${P_REPO},${P_CTX}}", "[\"repo_path\"]")?,
+        tool("git_diff_staged", "Shows changes that are staged for commit", "{${P_REPO},${P_CTX}}", "[\"repo_path\"]")?,
+        tool("git_diff", "Shows differences between branches or commits", "{${P_REPO},\"target\":{\"type\":\"string\",\"description\":\"Target branch or commit to compare with.\"},${P_CTX}}", "[\"repo_path\",\"target\"]")?,
+        tool("git_log", "Shows the commit logs", "{${P_REPO},\"max_count\":{\"type\":\"integer\",\"default\":10,\"description\":\"Maximum number of commits to show.\"},\"start_timestamp\":{\"type\":\"string\",\"description\":\"Start timestamp for filtering commits (ISO 8601, relative like '2 weeks ago', or absolute date).\"},\"end_timestamp\":{\"type\":\"string\",\"description\":\"End timestamp for filtering commits.\"}}", "[\"repo_path\"]")?,
+        tool("git_show", "Shows the contents of a commit", "{${P_REPO},\"revision\":{\"type\":\"string\",\"description\":\"The revision (commit hash, branch name, tag) to show.\"}}", "[\"repo_path\",\"revision\"]")?,
+        tool("git_branch", "List Git branches", "{${P_REPO},\"branch_type\":{\"type\":\"string\",\"enum\":[\"local\",\"remote\",\"all\"],\"description\":\"Whether to list local branches ('local'), remote branches ('remote') or all branches('all').\"},\"contains\":{\"type\":\"string\",\"description\":\"The commit sha that branch should contain.\"},\"not_contains\":{\"type\":\"string\",\"description\":\"The commit sha that branch should NOT contain.\"}}", "[\"repo_path\",\"branch_type\"]")?,
+    ])?
+    cat
+}
+
+/// A revision, ref or timestamp that is safe to hand to git: not empty, no leading `-`
+/// (option injection), no NUL or line breaks.
+pub fn git_safe_value(v: str) -> bool {
+    if v.is_empty() || v.starts_with("-") { return false }
+    for c in v.chars() {
+        if c == 0u32 || c == 10u32 || c == 13u32 { return false }
+    }
+    true
+}
+
+priv fn within_any(p: str, roots: Vec<str>) -> bool {
+    for r in roots { if path_within(p, r) { return true } }
+    false
+}
+
+/// Resolves `repo_path` to a real repository and checks it against the allowed repositories
+/// (empty list = any). With an allow-list the physical path, the work tree, the git dir and the
+/// common dir must all lie inside one allowed root, and the repository must not borrow objects
+/// from elsewhere (alternates). Returns the physical repository top level.
+priv fn resolve_repo(repo_path: str, allowed: Vec<str>) -> Result<RepoFacts, str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if repo_path.is_empty() || repo_path.starts_with("-") || repo_path.contains("\0") {
+        return .Err("Invalid repo_path")
+    }
+    // Under an allow-list the physical path must lie inside a root BEFORE git ever looks at it, so a
+    // caller cannot probe which directories outside the roots are repositories.
+    let restricted: bool = allowed.len() > 0u64
+    let real: str = if restricted {
+        match real_path(repo_path) {
+            .Some(r) => r,
+            .None => return .Err("Path is not within the allowed repositories"),
+        }
+    } else { repo_path.clone() }
+    if restricted && !within_any(real, allowed) { return .Err("Path is not within the allowed repositories") }
+    let .Some(f0) = git_facts(real) else { return .Err("${repo_path} is not a valid Git repository") }
+    let facts = RepoFacts { restricted, ..f0 }
+    if restricted {
+        // a linked worktree may keep its git dir in another allowed root (the main repository)
+        let ok: bool = within_any(facts.top, allowed) && within_any(facts.git_dir, allowed) && within_any(facts.common_dir, allowed)
+        if !ok { return .Err("Path is not within the allowed repositories") }
+        if has_alternates(facts) { return .Err("Repository uses object alternates, refused with --repository") }
+        if has_nested_git(facts) { return .Err("Work tree contains a nested .git (submodule or nested repository), refused with --repository") }
+        if has_symlinks(facts) { return .Err("Repository git directory contains symbolic links, refused with --repository") }
+    }
+    .Ok(facts)
+}
+
+/// Turns a user target (`rev`, `A..B`, `A...B`) into object ids git can only read as revisions.
+/// Passing the raw string to `git diff <x> --` lets git fall back to comparing two filesystem paths
+/// (`--no-index`) when `x` is not a revision, which would read files outside the repository.
+priv fn resolve_target(top: RepoFacts, target: str) -> Result<(Vec<str>, bool), str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let sep: str = if target.contains("...") { "..." } else if target.contains("..") { ".." } else { "" }
+    // the whole string is tried as one revision first (`:/fix..bug`, `HEAD@{2..}`), like the official server
+    let whole = git_run(top, ["rev-parse", "--verify", "--quiet", "--end-of-options", target.clone()])
+    if whole.ok && !whole.text.trim().is_empty() { return .Ok(([whole.text.trim().clone()], false)) }
+    let parts: Vec<str> = if sep.is_empty() { [target.clone()] } else { target.split(sep) }
+    if parts.len() > 2u64 { return .Err("Invalid target: ${target}") }
+    let ids: Vec<str> = []
+    for p in parts {
+        let rev: str = if p.is_empty() { "HEAD" } else { p.clone() }
+        if !git_safe_value(rev) { return .Err("Invalid target: ${target}") }
+        let r = git_run(top, ["rev-parse", "--verify", "--quiet", "--end-of-options", rev.clone()])
+        let oid: str = r.text.trim().clone()
+        if !r.ok && r.text.starts_with("refusing") { return .Err(r.text.clone()) }
+        if !r.ok || oid.is_empty() { return .Err("Unknown revision: ${rev}") }
+        ids.push(oid)
+    }
+    if parts.len() == 2u64 { .Ok((["${ids[0u64]}${sep}${ids[1u64]}"], true)) } else { .Ok((ids, false)) }
+}
+
+/// `2026-12-24 19:55:01 +0100` (git `%ai`) as Python's `str(datetime)`: `2026-12-24 19:55:01+01:00`.
+priv fn py_date(d: str) -> str {
+    let parts: Vec<str> = d.split(" ")
+    if parts.len() != 3u64 || parts[2u64].len() != 5u64 { return d.clone() }
+    let z: str = parts[2u64].clone()
+    "${parts[0u64]} ${parts[1u64]}${z[0..3]}:${z[3..5]}"
+}
+
+priv fn push_n(mut args: Vec<str>, flag: str, n: Option<u64>, dflt: u64) {
+    args.push("${flag}${n ?? dflt}")
+}
+
+priv fn done(r: GitOut, prefix: str) -> mcp.Tool.Result {
+    if !r.ok { return mcp.Tool.Result.error(r.text.clone()) }
+    let t: str = r.text.clone()
+    if t.ends_with("\n") { t = t[0..t.len() - 1].clone() }
+    mcp.Tool.Result.text("${prefix}${t}")
+}
+
+priv fn first_text(r: mcp.Tool.Result) -> str {
+    match r.content[0u64] { mcp.Content.Text { text, .. } => text.clone(), _ => "" }
+}
+
+/// `git_show` output verbatim: the official server keeps blob contents byte for byte.
+priv fn done_raw(r: GitOut) -> mcp.Tool.Result {
+    if !r.ok { return mcp.Tool.Result.error(r.text.clone()) }
+    mcp.Tool.Result.text(r.text.clone())
+}
+
+priv fn bad(msg: str) -> mcp.Tool.Result { mcp.Tool.Result.error(msg.clone()) }
+
+pub fn git_handle(call: mcp.Tool.Call, allowed: Vec<str>) -> mcp.Tool.Result needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    // Under an allow-list, working-tree submodule lookups are off: a submodule `.git` file could point
+    // outside the allowed roots and leak that repository's HEAD id.
+    let sub_flag: str = if allowed.len() > 0u64 { "--ignore-submodules=all" } else { "--ignore-submodules=dirty" }
+    match call.name {
+        "git_status" => {
+            let a = match try call.decode<RepoArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            let st = done(git_run(top, ["status", sub_flag]), "Repository status:\n")
+            if allowed.len() > 0u64 && !st.is_error() { return mcp.Tool.Result.text("${first_text(st)}\n[submodule changes are not reported under --repository]") }
+            st
+        },
+        "git_diff_unstaged" => {
+            let a = match try call.decode<DiffArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            let args: Vec<str> = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", sub_flag]
+            push_n(mut args, "--unified=", a.context_lines, 3u64)
+            args.push("--")
+            done(git_run(top, args), "Unstaged changes:\n")
+        },
+        "git_diff_staged" => {
+            let a = match try call.decode<DiffArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            let args: Vec<str> = ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"]
+            push_n(mut args, "--unified=", a.context_lines, 3u64)
+            args.push("--")
+            done(git_run(top, args), "Staged changes:\n")
+        },
+        "git_diff" => {
+            let a = match try call.decode<DiffTargetArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            if !git_safe_value(a.target) { return bad("Invalid target: ${a.target}") }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            let args: Vec<str> = ["diff", "--no-color", "--no-ext-diff", "--no-textconv"]
+            let resolved = match resolve_target(top, a.target) { .Ok(v) => v, .Err(m) => return bad(m) }
+            // Only a resolved commit-to-commit range (two endpoints) never reads a submodule's .git, so only
+            // then can submodule pointers stay visible under an allow-list; decided from the RESOLVED
+            // result, never from the text of the target.
+            args.push(if resolved.1 { "--ignore-submodules=dirty" } else { sub_flag })
+            push_n(mut args, "--unified=", a.context_lines, 3u64)
+            for o in resolved.0 { args.push(o.clone()) }
+            args.push("--")
+            done(git_run(top, args), "Diff with ${a.target}:\n")
+        },
+        "git_log" => {
+            let a = match try call.decode<LogArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            let args: Vec<str> = ["log", "--no-color", "--no-decorate", "--no-mailmap", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--ignore-submodules=dirty"]
+            push_n(mut args, "--max-count=", a.max_count, 10u64)
+            if a.start_timestamp is .Some(s) && !s.is_empty() {
+                if !git_safe_value(s) { return bad("Invalid start_timestamp") }
+                args.push("--since=${s}")
+            }
+            if a.end_timestamp is .Some(s) && !s.is_empty() {
+                if !git_safe_value(s) { return bad("Invalid end_timestamp") }
+                args.push("--until=${s}")
+            }
+            args.push("--format=%H%x00%an%x00%ai%x00%B%x00")
+            args.push("--end-of-options")
+            args.push("HEAD")
+            args.push("--")
+            let r = git_run(top, args)
+            if !r.ok { return bad(r.text.clone()) }
+            let out: str = "Commit history:\n"
+            let fields: Vec<str> = r.text.split("\0")
+            let i: u64 = 0
+            let first: bool = true
+            while i + 3u64 < fields.len() {
+                let date: str = fields[i + 2u64].clone()
+                let d2: str = py_date(date)
+                if !first { out.push("\n") }
+                first = false
+                out.push("Commit: ${fields[i].trim()}\nAuthor: ${fields[i + 1u64]}\nDate: ${d2}\nMessage: ${fields[i + 3u64]}\n")
+                i = i + 4u64
+            }
+            if r.truncated { out.push("\n[output truncated: more commits exist than fit in 1 MiB]\n") }
+            mcp.Tool.Result.text(out)
+        },
+        "git_show" => {
+            let a = match try call.decode<ShowArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            if !git_safe_value(a.revision) { return bad("Invalid revision: ${a.revision}") }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            done_raw(git_run(top, ["show", "--no-color", "--no-decorate", "--no-mailmap", "-m", "--first-parent", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--ignore-submodules=dirty", "--pretty=medium", "--date=iso", "--end-of-options", a.revision.clone(), "--"]))
+        },
+        "git_branch" => {
+            let a = match try call.decode<BranchArgs>() { .Ok(v) => v, .Err(e) => return bad(e.format()) }
+            let args: Vec<str> = ["for-each-ref", "--sort=refname"]
+            let refs: Vec<str> = []
+            let fmt: str = "--format=%(refname:lstrip=2)"
+            match a.branch_type {
+                "local" => refs.push("refs/heads"),
+                "remote" => refs.push("refs/remotes"),
+                "all" => { refs.push("refs/heads"); refs.push("refs/remotes"); fmt = "--format=%(if:equals=refs/remotes)%(refname:rstrip=-2)%(then)remotes/%(refname:lstrip=2)%(else)%(refname:lstrip=2)%(end)" },
+                _ => return bad("Invalid branch_type: ${a.branch_type}"),
+            }
+            args.push(fmt)
+            if a.contains is .Some(c) {
+                if !git_safe_value(c) { return bad("Invalid contains") }
+                args.push("--contains=${c}")
+            }
+            if a.not_contains is .Some(c) {
+                if !git_safe_value(c) { return bad("Invalid not_contains") }
+                args.push("--no-contains=${c}")
+            }
+            for r in refs { args.push(r.clone()) }
+            let top = match resolve_repo(a.repo_path, allowed) { .Ok(t) => t, .Err(m) => return bad(m) }
+            done(git_run(top, args), "")
+        },
+        _ => bad("Unknown tool: ${call.name}"),
+    }
+}

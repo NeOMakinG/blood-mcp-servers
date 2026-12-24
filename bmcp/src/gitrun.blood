@@ -1,0 +1,284 @@
+/// Hardened `git` child-process runner. Every call runs with a scrubbed environment and with
+/// config overrides that neutralise anything an untrusted repository's own config could use to
+/// execute code (hooks, fsmonitor, clean/smudge filters, pagers, ssh, signature programs,
+/// credential helpers, lazy-fetch transports). Overrides travel in `GIT_CONFIG_COUNT/KEY_n/VALUE_n`
+/// environment entries: they outrank repository config, and keys containing `=` or odd bytes need
+/// no quoting. Anything we cannot neutralise with certainty makes the call fail closed.
+namespace bmcp
+
+/// Captured result of one git run.
+pub struct GitOut {
+    pub ok: bool
+    pub text: str
+    /// git was killed at the output cap (set from process metadata, never inferred from text)
+    pub truncated: bool = false
+}
+
+/// Largest stdout we keep from one git call (1 MiB).
+pub const GIT_MAX_OUT: u64 = 1_048_576
+/// Wall-clock budget for one git call (30 s).
+pub const GIT_TIMEOUT_NS: u64 = 30_000_000_000
+
+/// Config keys forced on every call (key, value).
+priv fn git_fixed_overrides() -> Vec<(str, str)> {
+    let a: Vec<(str, str)> = []
+    for kv in [
+        ("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("core.pager", "cat"),
+        ("core.editor", "true"), ("core.sshCommand", "false"), ("core.askPass", "true"),
+        ("core.untrackedCache", "false"), ("core.gitProxy", "false"), ("credential.helper", ""),
+        ("protocol.allow", "never"), ("protocol.file.allow", "never"), ("protocol.ext.allow", "never"),
+        ("protocol.http.allow", "never"), ("protocol.https.allow", "never"), ("protocol.git.allow", "never"),
+        ("protocol.ssh.allow", "never"), ("color.ui", "false"), ("color.status", "false"), ("color.diff", "false"), ("color.branch", "false"), ("color.interactive", "false"), ("color.decorate", "false"), ("diff.external", ""),
+        ("diff.noprefix", "false"), ("diff.mnemonicPrefix", "false"), ("diff.submodule", "short"),
+        ("diff.renames", "true"), ("diff.ignoreSubmodules", "all"), ("status.submoduleSummary", "false"),
+        ("status.showUntrackedFiles", "normal"), ("log.showSignature", "false"), ("core.quotePath", "false"),
+        ("gpg.program", "false"), ("gpg.openpgp.program", "false"), ("gpg.x509.program", "false"),
+        ("gpg.ssh.program", "false"), ("gpg.ssh.defaultKeyCommand", "false"), ("format.pretty", "medium"),
+        ("branch.sort", "refname"), ("i18n.logOutputEncoding", "UTF-8"), ("i18n.commitEncoding", "UTF-8"), ("tag.sort", "refname"), ("fetch.recurseSubmodules", "false"),
+        ("uploadpack.packObjectsHook", ""), ("core.alternateRefsCommand", ""), ("submodule.recurse", "false"),
+        ("core.multiPackIndex", "false"), ("core.attributesFile", "/dev/null"), ("core.excludesFile", "/dev/null"), ("diff.orderFile", "/dev/null"), ("blame.ignoreRevsFile", "/dev/null"), ("status.short", "false"), ("status.branch", "false"), ("diff.srcPrefix", "a/"), ("diff.dstPrefix", "b/"), ("mailmap.file", ""), ("mailmap.blob", ""), ("log.mailmap", "false"), ("log.showRoot", "true"), ("log.diffMerges", "first-parent"), ("diff.tool", ""), ("merge.tool", ""), ("sequence.editor", "true"),
+    ] {
+        a.push((kv.0.clone(), kv.1.clone()))
+    }
+    a
+}
+
+/// `$PATH` reduced to its absolute entries. A relative or empty entry would resolve against the
+/// repository we run in and could execute a `git` planted there.
+pub fn safe_path() -> str needs { std.sys.Env } {
+    let kept: Vec<str> = []
+    for e in (std.sys.Env.var("PATH") ?? "/usr/local/bin:/usr/bin:/bin").split(":") {
+        if e.starts_with("/") { kept.push(e.clone()) }
+    }
+    if kept.is_empty() { "/usr/bin:/bin" } else { std.text.join(kept, ":") }
+}
+
+/// Absolute path of `name` found in the absolute entries of `$PATH`. `SystemProcess` would search the
+/// raw `$PATH` (including a relative `.`), so we resolve the program ourselves.
+pub fn which(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    for d in safe_path().split(":") {
+        let full: str = "${d}/${name}"
+        let hit: bool = try { std.sys.Fs.exists(full.clone())? && !std.sys.Fs.exists("${full}/")? } catch { std.sys.IoError { .. } => false }
+        if hit { return full }
+    }
+    "/usr/bin/${name}"
+}
+
+/// The environment every git child gets. Nothing else is inherited, so GIT_DIR, GIT_EXTERNAL_DIFF,
+/// GIT_SSH_COMMAND, GIT_ASKPASS, GIT_ALTERNATE_OBJECT_DIRECTORIES and friends cannot leak in.
+priv fn git_env(cfg: Vec<(str, str)>) -> Vec<str> needs { std.sys.Env } {
+    let env: Vec<str> = []
+    env.push("PATH=${safe_path()}")
+    env.push("HOME=/nonexistent")
+    env.push("GIT_CONFIG_GLOBAL=/dev/null")
+    env.push("GIT_CONFIG_NOSYSTEM=1")
+    env.push("GIT_ATTR_NOSYSTEM=1")
+    env.push("GIT_TERMINAL_PROMPT=0")
+    env.push("GIT_OPTIONAL_LOCKS=0")
+    env.push("GIT_NO_LAZY_FETCH=1")
+    env.push("GIT_ALLOW_PROTOCOL=none")
+    env.push("GIT_PAGER=cat")
+    env.push("GIT_EDITOR=true")
+    env.push("GIT_ASKPASS=true")
+    env.push("GIT_CEILING_DIRECTORIES=/")
+    env.push("LC_ALL=C")
+    env.push("GIT_CONFIG_COUNT=${cfg.len()}")
+    let i: u64 = 0
+    for kv in cfg {
+        env.push("GIT_CONFIG_KEY_${i}=${kv.0}")
+        env.push("GIT_CONFIG_VALUE_${i}=${kv.1}")
+        i = i + 1u64
+    }
+    env
+}
+
+/// One git process. `truncated` output is returned as success with a notice (git is killed at the cap).
+priv fn git_exec(args: Vec<str>, cwd: str, limit: u64, cfg: Vec<(str, str)>) -> GitOut needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let cmd = std.sys.command(which("git"))
+    for a in args { std.sys.arg(mut cmd, a) }
+    cmd.cwd = cwd.clone()
+    cmd.env = .Some(git_env(cfg))
+    cmd.timeout_ns = GIT_TIMEOUT_NS
+    try {
+        let out = std.sys.run_bytes(cmd, limit)?
+        let text: str = std.sys.decode_utf8_lossy(out.stdout)
+        if out.timed_out {
+            return GitOut { ok: false, text: "git timed out after 30s" }
+        }
+        if out.truncated {
+            text.push("\n[output truncated at ${limit} bytes]\n")
+            return GitOut { ok: true, text, truncated: true }
+        }
+        let ok: bool = out.status is .Code { code } && code == 0u8
+        if !ok {
+            let err: str = std.sys.decode_utf8_lossy(out.stderr)
+            return GitOut { ok: false, text: if err.is_empty() { text } else { err } }
+        }
+        GitOut { ok: true, text }
+    } catch {
+        std.sys.IoError { kind, path } => GitOut { ok: false, text: "cannot run git: ${path}: ${kind.message()}" }
+    }
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        let d: u32 = if c >= 65u32 && c <= 90u32 { c + 32u32 } else { c }
+        std.text.push_scalar(mut out, d)
+    }
+    out
+}
+
+/// Overrides for the repository's own executable config keys, or an error message when the config
+/// cannot be inspected with certainty (listing failed, was cut off, or holds a key that is not
+/// valid UTF-8, which we could not override byte-exactly).
+priv fn git_repo_overrides(repo: str, pin: Vec<str>, restricted: bool) -> Result<Vec<(str, str)>, str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let extra: Vec<(str, str)> = []
+    let largs: Vec<str> = pin.clone()
+    largs.push("config"); largs.push("--list"); largs.push("-z")
+    // under an allow-list git must not even open files named by include directives
+    if restricted { largs.push("--no-includes") }
+    let listed = git_exec(largs, repo.clone(), GIT_MAX_OUT, [])
+    if !listed.ok { return .Err("refusing: cannot read repository config: ${listed.text}") }
+    if listed.truncated {
+        return .Err("refusing: repository config is larger than 1 MiB")
+    }
+    for entry in listed.text.split("\0") {
+        let key: str = match find_pos(entry, "\n") { .Some(n) => entry[0..n].clone(), .None => entry.clone() }
+        if key.contains("\u{FFFD}") {
+            return .Err("refusing: repository config has a key that is not valid UTF-8")
+        }
+        let lower: str = ascii_lower(key)
+        let filter: bool = lower.starts_with("filter.") && (lower.ends_with(".clean") || lower.ends_with(".smudge") || lower.ends_with(".process"))
+        if restricted && lower == "extensions.refstorage" && !entry.ends_with("\nfiles") {
+            return .Err("refusing: repository uses an unsupported ref storage backend")
+        }
+        let required: bool = lower.starts_with("filter.") && lower.ends_with(".required")
+        let diffx: bool = lower.starts_with("diff.") && (lower.ends_with(".command") || lower.ends_with(".textconv"))
+        let pager: bool = lower.starts_with("pager.")
+        let hookcmd: bool = lower.starts_with("hook.") && lower.ends_with(".command")
+        if restricted && (lower.starts_with("include.") || lower.starts_with("includeif.")) {
+            return .Err("refusing: repository config uses include directives, not allowed with --repository")
+        }
+        if filter || diffx || pager || hookcmd { extra.push((key.clone(), "")) }
+        if required { extra.push((key.clone(), "false")) }
+    }
+    .Ok(extra)
+}
+
+/// What the allowed-repository check needs to know about a repository.
+pub struct RepoFacts {
+    pub top: str
+    pub git_dir: str
+    pub common_dir: str
+    /// served under an allow-list (`--repository`)
+    pub restricted: bool = false
+}
+
+/// Runs git against exactly the validated repository: `--git-dir` and `--work-tree` are pinned, so
+/// git cannot re-discover a different repository (via `core.worktree`, a nested `.git`, ...).
+pub fn git_run(facts: RepoFacts, args: Vec<str>) -> GitOut needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let cfg: Vec<(str, str)> = git_fixed_overrides()
+    let pin: Vec<str> = ["--git-dir=${facts.git_dir}", "--work-tree=${facts.top}"]
+    match git_repo_overrides(facts.top.clone(), pin.clone(), facts.restricted) {
+        .Ok(extra) => { for kv in extra { cfg.push((kv.0.clone(), kv.1.clone())) } },
+        .Err(m) => return GitOut { ok: false, text: m },
+    }
+    let full: Vec<str> = pin
+    for a in args { full.push(a.clone()) }
+    let r = git_exec(full, facts.top.clone(), GIT_MAX_OUT, cfg)
+    // Under an allow-list git's own error text may quote files from outside the roots (a path-valued
+    // config key pointing at them), so it is withheld.
+    if facts.restricted && !r.ok { return GitOut { ok: false, text: "git failed (details withheld under --repository)" } }
+    r
+}
+
+/// Physical path of `path` (every symlink resolved) via the system `realpath`, or `.None`.
+pub fn real_path(path: str) -> Option<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let cmd = std.sys.command(which("realpath"))
+    std.sys.arg(mut cmd, path.clone())
+    cmd.env = .Some(["PATH=${safe_path()}", "LC_ALL=C"])
+    cmd.timeout_ns = GIT_TIMEOUT_NS
+    try {
+        let out = std.sys.run_bytes(cmd, 8192u64)?
+        if !(out.status is .Code { code } && code == 0u8) { return .None }
+        let t: str = drop_newline(std.sys.decode_utf8_lossy(out.stdout))
+        if t.is_empty() { .None } else { .Some(t) }
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+/// `s` without exactly one trailing newline. Paths may legally end in spaces, so never `trim`.
+pub fn drop_newline(s: str) -> str {
+    if s.ends_with("\n") { s[0..s.len() - 1].clone() } else { s.clone() }
+}
+
+pub fn path_within(p: str, root: str) -> bool {
+    p == root || p.starts_with("${root}/") || root == "/"
+}
+
+
+/// Facts about the repository containing `path`, with `core.worktree`/gitdir indirection resolved
+/// by git, or `.None` if `path` is not inside a repository.
+pub fn git_facts(path: str) -> Option<RepoFacts> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let out = git_exec(["-C", path.clone(), "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], "", 8192u64, git_fixed_overrides())
+    if !out.ok { return .None }
+    let lines: Vec<str> = out.text.split("\n")
+    if lines.len() != 4u64 || !lines[3u64].is_empty() { return .None }
+    for i in 0..3u64 { if lines[i].is_empty() { return .None } }
+    .Some(RepoFacts { top: lines[0u64].clone(), git_dir: lines[1u64].clone(), common_dir: lines[2u64].clone() })
+}
+
+/// True when the repository keeps object alternates (objects borrowed from another repository).
+pub fn has_alternates(facts: RepoFacts) -> bool needs { std.sys.Fs } {
+    for d in [facts.git_dir.clone(), facts.common_dir.clone()] {
+        // an unreadable answer counts as "has alternates": fail closed
+        let present: bool = try { std.sys.Fs.exists("${d}/objects/info/alternates")? } catch { std.sys.IoError { .. } => true }
+        if present { return true }
+    }
+    false
+}
+
+/// True when the git dir or common dir contains any symbolic link. Legitimate repositories do not
+/// (git itself never creates them there); a link could redirect objects, refs or state files to
+/// another repository, so under `--repository` it is refused.
+pub fn has_symlinks(facts: RepoFacts) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let dirs: Vec<str> = [facts.git_dir.clone()]
+    if facts.common_dir != facts.git_dir { dirs.push(facts.common_dir.clone()) }
+    for d in dirs {
+        let cmd = std.sys.command(which("find"))
+        std.sys.arg(mut cmd, "-P"); std.sys.arg(mut cmd, d.clone()); std.sys.arg(mut cmd, "-type"); std.sys.arg(mut cmd, "l")
+        std.sys.arg(mut cmd, "-print"); std.sys.arg(mut cmd, "-quit")
+        cmd.env = .Some(["PATH=${safe_path()}", "LC_ALL=C"])
+        cmd.timeout_ns = GIT_TIMEOUT_NS
+        let found: bool = try {
+            let out = std.sys.run_bytes(cmd, 4096u64)?
+            !(out.status is .Code { code } && code == 0u8) || !out.stdout.is_empty()
+        } catch { std.sys.IoError { .. } => true }
+        if found { return true }
+    }
+    false
+}
+
+/// True when the work tree holds a nested `.git` (file or directory) besides the repository's own:
+/// an initialised submodule, a nested repository, or a planted `.git` file. git follows those on
+/// working-tree commands (status, diff) and could report an outside repository's HEAD, so under
+/// `--repository` such repositories are refused.
+pub fn has_nested_git(facts: RepoFacts) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let cmd = std.sys.command(which("find"))
+    // run inside the work tree with relative patterns: the repository path itself must never be a glob
+    cmd.cwd = facts.top.clone()
+    for a in ["-P", ".", "-path", "./.git", "-prune", "-o", "-name", ".git", "-print", "-quit"] { std.sys.arg(mut cmd, a) }
+    cmd.env = .Some(["PATH=${safe_path()}", "LC_ALL=C"])
+    cmd.timeout_ns = GIT_TIMEOUT_NS
+    try {
+        let out = std.sys.run_bytes(cmd, 4096u64)?
+        // a failing or timed-out scan counts as "found": fail closed
+        !(out.status is .Code { code } && code == 0u8) || !out.stdout.is_empty() || out.timed_out
+    } catch { std.sys.IoError { .. } => true }
+}
+
+pub fn find_pos(s: str, pat: str) -> Option<u64> {
+    try { .Some(s.find(pat)?) } catch { std.NotFound { .. } => .None }
+}

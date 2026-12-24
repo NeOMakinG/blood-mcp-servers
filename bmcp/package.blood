@@ -1,0 +1,12 @@
+/// `bmcp`: tiny native MCP servers (git, fetch, filesystem) in one binary.
+Package {
+    name: "bmcp"
+    version: "0.1.0"
+    src: "src"
+    entry: "bmcp.main"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+    deps: [
+        Dep { name: "mcp" }
+        Dep { name: "mcp.stdio", caps: [.Stdio] }
+    ]
+}

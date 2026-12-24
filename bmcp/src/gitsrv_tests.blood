@@ -1,0 +1,40 @@
+namespace bmcp
+
+test "git_safe_value accepts refs and timestamps" {
+    assert git_safe_value("HEAD")
+    assert git_safe_value("feature/x")
+    assert git_safe_value("HEAD~3")
+    assert git_safe_value("2 weeks ago")
+    assert git_safe_value("2026-12-24T10:00:00+01:00")
+    assert git_safe_value("HEAD:src/a.txt")
+}
+
+test "git_safe_value rejects option-like and control input" {
+    assert !git_safe_value("")
+    assert !git_safe_value("-p")
+    assert !git_safe_value("--output=/tmp/x")
+    assert !git_safe_value("a\nb")
+    assert !git_safe_value("a\rb")
+    assert !git_safe_value("a\0b")
+}
+
+test "find_pos returns the first match or none" {
+    assert find_pos("abcabc", "c") is .Some(2)
+    assert find_pos("abc", "z") is .None
+    assert find_pos("", "z") is .None
+}
+
+test "catalog lists the seven read-only git tools with read-only annotations" {
+    let cat = git_catalog()?
+    let tools = cat.tools()
+    assert tools.len() == 7u64
+    for t in tools {
+        match t.annotations {
+            .Some(a) => {
+                assert a.read_only_hint == .Some(true)
+                assert a.destructive_hint == .Some(false)
+            },
+            .None => assert false,
+        }
+    }
+}
