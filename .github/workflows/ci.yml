@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install pinned Blood toolchain
+        run: scripts/install-blood.sh
+      - name: Check and build
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood check
+          make
+      - name: Unit tests
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood test bmcp
+      - name: Security and protocol tests
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          python3 tests/git_security.py build/bmcp
+          python3 tests/protocol.py build/bmcp
+      - name: Parity with the official mcp-server-git
+        run: |
+          python3 -m venv "$RUNNER_TEMP/official"
+          "$RUNNER_TEMP/official/bin/pip" install -q mcp-server-git==2026.12.18
+          python3 tests/parity_git.py build/bmcp "$RUNNER_TEMP/official/bin/mcp-server-git"

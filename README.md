@@ -1,20 +1,22 @@
 # blood-mcp-servers
 
 Tiny native [MCP](https://modelcontextprotocol.io) servers written in [Blood](https://github.com/anomalyco/blood), shipped as
-one binary, `bmcp`. No Node, no Python, about 0.9 MB, ~1 ms to answer `tools/list`, a few MB per session.
+one binary, `bmcp`. So far there is one server: **`bmcp git`, a read-only git server** (status, diffs, log, show, branches; no
+add/commit/checkout/reset/merge). No Node or Python runtime, about 0.9 MB, about 1 ms to answer `tools/list`, a few MB per session.
 
-**Status: pre-alpha.** Servers: `git` (read-only, works). `fetch` and `filesystem` are planned, see
-[ADR 0001](docs/adr/0001-scope.md).
+**Status: pre-alpha.** `git` works. `fetch` and `filesystem` are planned, see [ADR 0001](docs/adr/0001-scope.md).
+For the seven read-only tools it is a drop-in for the official `mcp-server-git` (tool names and arguments match; differences in
+[docs/compat.md](docs/compat.md)); it is **not** a replacement for the official server's write tools.
 
-## Quick start (5 minutes)
+## Quick start
+Prebuilt binaries (Linux x86-64, macOS arm64; no Blood toolchain needed, `git` must be on PATH; the Linux binary is built on Ubuntu 24.04 and needs its glibc or newer) are attached to each GitHub release with a `.sha256` file:
 ```sh
-# needs the Blood v0.0.22 toolchain (blood.build) and clang; git must be on PATH
-make            # builds build/bmcp
-claude mcp add git -- $PWD/build/bmcp git      # or any MCP client config:
+tar -xzf bmcp-<version>-<platform>.tar.gz
+claude mcp add git -- $PWD/bmcp-<version>-<platform>/bmcp git      # or any MCP client config:
 # { "command": "/path/to/bmcp", "args": ["git", "--repository", "/path/to/repo"] }
 ```
-Drop-in for the official `mcp-server-git` config: change `command` and `args`; tool names and arguments match
-(differences in [docs/compat.md](docs/compat.md)).
+From source (Blood v0.0.22 and clang; `scripts/install-blood.sh` installs the pinned, checksum-verified toolchain): `make` builds `build/bmcp`.
+For the read-only tools, switching from the official `mcp-server-git` is a `command`/`args` change (differences in [docs/compat.md](docs/compat.md)). Tested clients: [docs/clients.md](docs/clients.md).
 
 ## Benchmarks (git, direct launch; full table and caveats in [BENCHMARKS.md](BENCHMARKS.md))
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
@@ -29,6 +31,8 @@ Drop-in for the official `mcp-server-git` config: change `command` and `args`; t
 | Install size (runtime not counted) | 0.93 MB | 38.91 MB | 15.94 MB |
 | status / log / diff / show call, median ms | 2.6 / 2.3 / 2.3 / 2.4 | 2.9 / 4.5 / 2.1 / 5.0 | 4.0 / 3.2 / 7.5 / 4.6 |
 
+`log` and `show` were about 2x faster than the official server in this run; the cause is unknown (status and diff are a tie, and call latency mostly measures git). See BENCHMARKS.md.
+
 **Gap:** no git write tools (add, commit, checkout, reset, merge, create_branch) in v0.1.
 Method, caveats and receipts: [BENCHMARKS.md](BENCHMARKS.md), [bench/receipts.json](bench/receipts.json).
 
@@ -36,7 +40,7 @@ Method, caveats and receipts: [BENCHMARKS.md](BENCHMARKS.md), [bench/receipts.js
 Read [docs/security.md](docs/security.md), including the prompt-injection warning (repository contents are data) and the limits of `--repository`: it restricts which repositories can be named, it is **not** a sandbox against a hostile repository's own files; sandbox the process if the repositories are untrusted.
 
 ## Tests
-`make test`: Blood unit tests (`blood test bmcp`) and `tests/git_security.py` (hostile-repo, injection and allowed-repository suite; the execution and leak
+CI runs everything below on Linux x86-64 and macOS arm64. `make test`: Blood unit tests (`blood test bmcp`), `tests/protocol.py` (MCP revisions 2025-06-18, 2025-11-25, 2026-07-28) and `tests/git_security.py` (hostile-repo, injection and allowed-repository suite; the execution and leak
 fixtures carry a control showing that plain git really does run or read the thing, listed in the test output). `make parity` (needs `mcp-server-git` installed) runs `tests/parity_git.py`.
 
 ## License

@@ -9,6 +9,7 @@ check:
 test: all
 	$(BLOOD) test bmcp
 	python3 tests/git_security.py build/bmcp
+	python3 tests/protocol.py build/bmcp
 parity: all
 	python3 tests/parity_git.py build/bmcp $(OFFICIAL)
 bench: all

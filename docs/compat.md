@@ -2,7 +2,7 @@
 
 ## MCP revisions
 `pkg/mcp` negotiates 2025-06-18, 2025-11-25 and 2026-07-28 (stateless, `server/discover`). `bmcp` adds nothing on top.
-Real-client results (Claude Code, Codex, opencode, MCP Inspector) are **pending**; they will be listed here before v0.1.0.
+Real-client results (Claude Code, Codex, opencode, MCP Inspector) are in [clients.md](clients.md).
 
 ## git (`bmcp git [--repository PATH]...`) vs `mcp-server-git` 2026.12.18
 Same tool names and arguments for: `git_status`, `git_diff_unstaged`, `git_diff_staged`, `git_diff`, `git_log`,
@@ -15,7 +15,7 @@ Same tool names and arguments for: `git_status`, `git_diff_unstaged`, `git_diff_
 | Global ignore | The user's global git config is ignored, so `core.excludesFile` / `~/.config/git/ignore` entries (such as `.DS_Store`) are not applied: those files show as untracked. |
 | `git_show` (more) | Merges print a `Merge:` line; mode changes and renames add `old mode`/`new mode`/`similarity`/`rename` lines; pure renames, mode-only changes and binary files lack the official `---`/`+++` lines, so for those the output is not a superset. `A..B` is accepted as a revision. |
 | `git_show` (headers) | Keeps the `diff --git`, `index` and `new/deleted file mode` lines the official server drops; for ordinary content changes this makes ours a superset. Merges show the first-parent diff like the official server. See the row above for the cases that are not a superset. |
-| Submodules | Submodule *content* changes are not reported (`--ignore-submodules=dirty`); a changed submodule pointer is. |
+| Submodules | Submodule *content* changes are not reported (`--ignore-submodules=dirty`); a changed submodule pointer is, except in `git_status` and working-tree diffs under `--repository` (see below). |
 | `git_branch` | Names only, as the official server prints today (`remote` lists `origin/main`; `all` lists `remotes/origin/main`, like the official server); a detached HEAD line is omitted. |
 | `git_show` on a merge | First-parent diff, like the official server. On an annotated tag the tag header is shown in addition to the commit. |
 | `git_status` | Upstream tracking lines match the official output. |
@@ -43,7 +43,7 @@ Same tool names and arguments for: `git_status`, `git_diff_unstaged`, `git_diff_
 | `--repository` and reftable | Repositories using the `reftable` ref backend are refused under `--repository` (a `tables.list` may name files elsewhere); served normally without it. |
 | `--repository` pointing inside a repository | `--repository /repo/subdir` does not allow `repo_path=/repo` (the official server treats a path inside a repository as selecting the whole repository). Allow the repository root. |
 | `--repository` and linked worktrees | Allowing only a linked worktree is refused (its git directory lives in the main repository); add a second `--repository` for the main repository. |
-| Numeric arguments | `max_count`, `context_lines` must be JSON integers; the official server also accepts numeric strings (`"3"`) and `3.0`. |
+| Numeric arguments | `max_count`, `context_lines` must be JSON integers (or `null`); the official server also accepts numeric strings (`"3"`) and `3.0`. |
 | MCP prompts and flags | The official `git_commit_message` / `git_summarize_changes` prompts are not provided (`prompts/list` returns method-not-found). `-v`, `-vv` and `--verbose` are accepted and ignored; `--transport` and other flags are not supported and make `bmcp` exit with a usage error. |
 | `git_show` tabs | Tabs inside commit messages are expanded to spaces (`--pretty=medium`); the official server keeps them. `git_log` is unaffected. |
 | `git_diff` with target `..` or `...` | Accepted and resolves both ends to `HEAD` (empty diff); the official server rejects it. |
