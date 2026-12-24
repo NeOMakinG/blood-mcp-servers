@@ -32,6 +32,10 @@ clients without built-ins (Claude Desktop, Cursor, VS Code, Zed, and so on) and 
 multi-agent setups that want strict allowed roots. We say so in the README and make no claim for
 users of the built-ins.
 
+**Demand caveat.** Weekly downloads are inflated by `npx` and `uvx` launches (each session may
+re-download or re-resolve) and by CI. Who actually runs these servers is **unverified** until we
+have direct evidence; the numbers show interest, not active users.
+
 ## Decision
 
 **Go.** The demand is large, the incumbents we can replace are Node and Python, and the native
@@ -39,12 +43,17 @@ alternatives are few and only cover filesystem. Differentiation is startup, memo
 install size, each to be proven (or refuted) by measurement against the official server **and** the
 best native alternative.
 
-### In scope (first slice, then in this order)
+### In scope (order revised by the coordinator after the evidence above)
 
-1. `filesystem`: strict allowed roots. Tool names and arguments match the official server.
-2. `git`: read-mostly operations, no hooks or repo config executed.
-3. `fetch`: web page to markdown, with SSRF protection.
-4. Stretch: `memory` (knowledge graph, same tools as the official one) or `sqlite` (read-only by default).
+1. `git`: read-only tools first (`status`, `log`, `diff`, `show`), no hooks or repo config executed.
+   Early value benchmark against `mcp-server-git` launched directly from an installed environment.
+   If either side spawns the `git` binary, its time and memory count for both.
+2. `fetch`: web page to markdown, with SSRF protection.
+3. `filesystem`: strict allowed roots, official tool names. **Measure first** `rust-mcp-filesystem`
+   and the Go `mark3labs/mcp-filesystem-server` with the same harness (startup, RSS, size, latency).
+   Build it only if we beat them on something. Otherwise it ships for one-binary convenience and we
+   claim no win over them.
+4. Stretch: `memory` or `sqlite` (read-only by default).
 
 ### Non-goals
 
