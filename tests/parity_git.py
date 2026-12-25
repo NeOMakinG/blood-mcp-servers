@@ -7,7 +7,8 @@ fails = []
 def check(n, c, d=""):
     print(("PASS " if c else "FAIL ") + n + ("" if c else "  " + d)); (not c) and fails.append(n)
 def session(argv):
-    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                         env=dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))  # parity is measured with user/system git config neutralised for both servers (bmcp ignores them by design, docs/compat.md)
     n = [0]
     def rpc(m, params=None):
         n[0] += 1; msg = {"jsonrpc": "2.0", "id": n[0], "method": m}

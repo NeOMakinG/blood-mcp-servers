@@ -21,7 +21,7 @@ Same tool names and arguments for: `git_status`, `git_diff_unstaged`, `git_diff_
 | `git_status` | Upstream tracking lines match the official output. |
 | Hooks symlinked into `.git` | Under `--repository`, a repository whose git directory contains any symbolic link (for example a symlinked hook) is refused. |
 | CLI | `-r PATH`, `--repository=PATH` and `-v` are accepted like the official CLI. |
-| Config | The user's global and system git config is **ignored** (`GIT_CONFIG_GLOBAL=/dev/null`), so e.g. a global `safe.directory` does not apply. Repos owned by another user are refused by git. |
+| Config | The user's global and system git config is **ignored** (`GIT_CONFIG_GLOBAL=/dev/null`), so e.g. a global `safe.directory` does not apply, and display or advice settings in it (`advice.statusHints`, `status.short`, `diff.noprefix`, `core.abbrev`) do not change our output while the official server follows them. `tests/parity_git.py` therefore runs both servers with user and system git config neutralised. Repos owned by another user are refused by git. |
 | Errors | A bad ref or option-looking value is an `isError` tool result with our own message, not GitPython's. |
 | Optional-field validation | We do not reject unknown extra arguments. |
 | `--repository` | Resolved with `realpath` plus git's own view of the work tree, git dir and common dir (see docs/security.md). Several `--repository` flags are allowed (the official takes one). |

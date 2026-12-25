@@ -21,17 +21,17 @@ For the read-only tools, switching from the official `mcp-server-git` is a `comm
 ## Benchmarks (git, direct launch; full table and caveats in [BENCHMARKS.md](BENCHMARKS.md))
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
 |---|---|---|---|
-| Start to first `tools/list`, median (once per session) | 1.0 ms | 320.8 ms | 213.8 ms |
-| Same, via launcher, package cached | n/a | `uvx` 339 ms | `npx` 600 ms |
-| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2245 ms | `npx` 1978 ms |
-| RSS, one session (process tree) | 2.7 MB | 75.6 MB | 147.7 MB |
-| RSS, one session via launcher | n/a | `uvx` 111.7 MB | `npx` 270.1 MB |
-| 10 sessions: RSS / PSS / **USS** (sum) | 28 / 3 / **2.1 MB** | 752 / 551 / **531.1 MB** | 1499 / 1012 / **988.1 MB** |
-| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1716 MB |
-| Install size (runtime not counted) | 0.93 MB | 38.91 MB | 15.94 MB |
-| status / log / diff / show call, median ms | 2.6 / 2.3 / 2.3 / 2.4 | 2.9 / 4.5 / 2.1 / 5.0 | 4.0 / 3.2 / 7.5 / 4.6 |
+| Start to first `tools/list`, median (once per session) | 1.4 ms | 325.5 ms | 217.5 ms |
+| Same, via launcher, package cached | n/a | `uvx` 343 ms | `npx` 792 ms |
+| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 1992 ms | `npx` 1338 ms |
+| RSS, one session (process tree) | 2.7 MB | 74.0 MB | 148.3 MB |
+| RSS, one session via launcher | n/a | `uvx` 112.0 MB | `npx` 271.5 MB |
+| 10 sessions: RSS / PSS / **USS** (sum) | 28 / 3 / **2.1 MB** | 738 / 549 / **531.0 MB** | 1511 / 1028 / **988.8 MB** |
+| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1693 MB |
+| Install size (runtime not counted) | 0.94 MB | 38.91 MB | 15.94 MB |
+| status / log / diff / show call, median ms | 2.6 / 2.7 / 2.6 / 2.7 | 3.0 / 5.0 / 2.3 / 5.3 | 4.0 / 3.5 / 7.7 / 4.6 |
 
-`log` and `show` were about 2x faster than the official server in this run; the cause is unknown (status and diff are a tie, and call latency mostly measures git). See BENCHMARKS.md.
+Status and diff calls are a tie (call latency mostly measures git). `log` and `show` were about 2x faster than the official server in this run; the cause is unknown. See BENCHMARKS.md.
 
 **Gap:** no git write tools (add, commit, checkout, reset, merge, create_branch) in v0.1.
 Method, caveats and receipts: [BENCHMARKS.md](BENCHMARKS.md), [bench/receipts.json](bench/receipts.json).
