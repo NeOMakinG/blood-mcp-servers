@@ -10,11 +10,14 @@ jobs:
     strategy:
       matrix:
         include:
-          - {os: ubuntu-24.04, name: linux-x86_64}
+          - {os: ubuntu-22.04, name: linux-x86_64}
           - {os: macos-15, name: macos-arm64}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Clang 18 (Ubuntu 22.04 only has 13-15)
+        if: matrix.os == 'ubuntu-22.04'
+        run: scripts/install-clang-ubuntu22.sh
       - run: scripts/install-blood.sh
       - name: Tag must match the binary version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -31,6 +34,17 @@ jobs:
           git config --global user.name ci
           python3 tests/git_security.py build/bmcp
           python3 tests/protocol.py build/bmcp
+      - name: Linux binary must run on glibc 2.34+ (no newer symbols, no DT_RELR)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eo pipefail
+          MAX=$(objdump -T build/bmcp | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          [ -n "$MAX" ] || { echo "no glibc symbols found" >&2; exit 1; }
+          echo "max glibc symbol: $MAX"
+          DYN=$(objdump -p build/bmcp)
+          if printf '%s\n' "$DYN" | grep -q GLIBC_ABI_DT_RELR; then echo "binary needs GLIBC_ABI_DT_RELR (glibc 2.36+)" >&2; exit 1; fi
+          [ "$(printf '%s\n2.34\n' "$MAX" | sort -V | tail -1)" = "2.34" ] || { echo "needs glibc $MAX" >&2; exit 1; }
       - name: Package
         run: |
           D=bmcp-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}

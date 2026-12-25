@@ -10,10 +10,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, ubuntu-22.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Clang 18 (Ubuntu 22.04 only has 13-15)
+        if: matrix.os == 'ubuntu-22.04'
+        run: scripts/install-clang-ubuntu22.sh
       - name: Install pinned Blood toolchain
         run: scripts/install-blood.sh
       - name: Check and build

@@ -41,7 +41,7 @@ have direct evidence; the numbers show interest, not active users.
 ## Decision
 
 **Go.** The demand is large, the incumbents we can replace are Node and Python, and the native
-alternatives are few and only cover filesystem. Differentiation is startup, memory per session and
+alternatives are few (the original finding; for fetch see the addendum at the end). Differentiation is startup, memory per session and
 install size, each to be proven (or refuted) by measurement against the official server **and** the
 best native alternative.
 
@@ -100,3 +100,8 @@ clients and the MCP Inspector using throwaway configs. Every deviation from the 
 names or arguments is listed in `docs/compat.md`. Each server has its own security test suite
 (`docs/security.md`). Fetched pages and file contents are data, and the prompt-injection risk is
 documented for users.
+
+## Addendum: fetch rivals (2026-12-24)
+Searches were run on GitHub, npm, PyPI and crates.io; the full table, the search terms and the caveats are in [docs/research/fetch-rivals.md](../research/fetch-rivals.md).
+Summary: the official `mcp-server-fetch` (205k/week on PyPI) has SSRF checks and robots.txt; `zcaceres/fetch-mcp` (6.9k/week on npm) checks redirects; `jae-jae/fetcher-mcp` (2.4k/week) renders JavaScript but documents that it does not re-check resolved addresses or redirects; the native servers found are two Go projects with 2-3 stars and three Rust projects (one with 209 stars whose fetch behaviour I did not verify); none was verified to combine SSRF checks, robots.txt and Markdown output.
+Claude Code has a built-in fetch tool, so the likely users are Codex, opencode, Cursor, Zed and Cline users and headless or container agents. The decision to build `fetch` waits for a Markdown-quality comparison with `mcp-server-fetch` on about 30 varied pages. If ours is clearly worse the options are to ship it with the gap stated or not to build it.
