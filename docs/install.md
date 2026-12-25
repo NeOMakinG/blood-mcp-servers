@@ -2,6 +2,9 @@
 
 Prebuilt binaries (Linux x86-64, macOS arm64) will be attached to the v0.1.0 release together with `.sha256` files. Replace `VERSION` below with the release tag, including the `v`. Verify the checksum, unpack (the archive holds a `bmcp-VERSION-PLATFORM/` directory), and point your MCP client at the `bmcp` file inside it with the argument `git`.
 
+## CPU and OS requirements
+Blood targets Linux x86-64-v3 (AVX2; Intel Haswell or AMD Excavator and newer) and macOS 15 or newer on Apple silicon; the binaries inherit this. On an older x86-64 CPU the Linux binary will not run (not tested on such a CPU).
+
 ## Linux
 The release binary is built on Ubuntu 22.04 with Clang 18 and the release workflow fails if it needs a glibc symbol newer than 2.34 or the glibc 2.36 `DT_RELR` feature. That covers Debian 12, Ubuntu 22.04 and later, and RHEL 9 by version number; Debian 12 and Ubuntu 22.04 are exercised (Debian 12 by a container run of the protocol suite, Ubuntu 22.04 by CI), RHEL 9 is not in CI (the protocol suite passed once on AlmaLinux 9, a RHEL 9 rebuild). A binary you build yourself on a newer distribution may need a newer glibc: a build with the distribution's own recent Clang here failed to start on Ubuntu 22.04 (`GLIBC_ABI_DT_RELR` not found). `git` must be on PATH.
 
