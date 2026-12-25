@@ -15,7 +15,7 @@ Raw data: [`bench/receipts.json`](bench/receipts.json). Harness: [`bench/harness
   Git child processes that already exited are not counted for any server.
 - **Tool-call latency** includes spawning `git` for every server (all of them shell out to git), so it mostly measures git.
 - **Install size** = bytes of the binary vs the installed environment. The Python or Node **runtime itself is not counted**.
-- Measured is the release-dry-run build of the binary that will be released (see Run conditions), not a stripped slice.
+- Measured is the release-dry-run build of the Linux binary that was released as v0.1.0 (the released file has the same sha256, `63bfcdae812995fd27c4a0e2e1a9bb9fd5b7ab66642e01d6696e80aeaaf3c9c6`; see Run conditions), not a stripped slice.
 
 Hardware: AMD Ryzen AI MAX+ 395 (Strix Halo), Linux 7.0, git 2.53.0, Blood 0.0.22, Node 22.23.4; the official Python server ran on the Python recorded under `notes.versions` in the receipts (the harness itself uses the system Python).
 
