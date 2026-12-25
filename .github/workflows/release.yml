@@ -34,6 +34,7 @@ jobs:
           git config --global user.name ci
           python3 tests/git_security.py build/bmcp
           python3 tests/protocol.py build/bmcp
+          python3 tests/fetch_security.py build/bmcp
       - name: Linux binary must run on glibc 2.34+ (no newer symbols, no DT_RELR)
         if: runner.os == 'Linux'
         shell: bash
