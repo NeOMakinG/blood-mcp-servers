@@ -1,0 +1,7 @@
+gh_cfg.html: visible chars (lxml) 5884, expected code lines 110, in the code block 110, identical and in order: True, digit-only lines outside code: 0, converter exit 0
+gh_long.html: visible chars (lxml) 29828, expected code lines 839, in the code block 839, identical and in order: True, digit-only lines outside code: 0, converter exit 0
+gh_md.html: n/a (no code lines), visible chars (lxml) 4236, converter exit 0
+gh_py.html: visible chars (lxml) 32721, expected code lines 843, in the code block 843, identical and in order: True, digit-only lines outside code: 0, converter exit 0
+gh_ts.html: visible chars (lxml) 34040, expected code lines 853, in the code block 853, identical and in order: True, digit-only lines outside code: 0, converter exit 0
+16.html: visible chars (lxml) 9448, expected code lines 139, in the code block 139, identical and in order: True, digit-only lines outside code: 0, converter exit 0
+exit 0

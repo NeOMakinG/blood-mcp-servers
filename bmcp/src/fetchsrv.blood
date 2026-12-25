@@ -125,10 +125,16 @@ pub fn fetch_handle(call: mcp.Tool.Call, cfg0: FetchCfg) -> mcp.Tool.Result need
             }
         }
         if content.trim().is_empty() { return fbad("The page at ${a.url} was fetched but contains no readable text.") }
-        // a big page with almost no text: the content is probably built by scripts or kept in embedded data
-        // (a source-code view, a single-page app); say so instead of looking like a complete answer
-        if r.body.len() > 20_000u64 && content.trim().len() < 600u64 && content.trim().len() * 100u64 < r.body.len() && prefix.is_empty() {
-            prefix = "Note: only ${content.trim().len()} bytes of text were found in ${r.body.len()} bytes of HTML. The page's content is probably built by scripts or kept in embedded data, so this is likely incomplete; try raw=true or a raw/API URL for the same content.\n\n"
+        // a big page where we kept little: say so instead of looking like a complete answer. The page's visible text is
+        // counted apart from the converter (text inside aria-hidden boxes counts too, it is only hidden from screen readers)
+        if r.body.len() > 20_000u64 {
+            let kept: u64 = content.trim().len()
+            let vis: u64 = html_visible_len(r.body.clone())
+            if kept < 600u64 && kept * 100u64 < r.body.len() && vis < 600u64 && prefix.is_empty() {
+                prefix = "Note: the page has only ${vis} bytes of text outside navigation and similar parts in ${r.body.len()} bytes of HTML. The page probably builds its content with scripts or keeps it in embedded data, so this may be incomplete; try raw=true or a raw/API URL for the same content.\n\n"
+            } else if vis >= 600u64 && kept * 4u64 < vis {
+                prefix = "Note: the Markdown output is ${kept} bytes, while the page has about ${vis} bytes of text outside navigation and similar parts, so some of the page may be missing; try raw=true for the page as it is, or a raw/API URL for the same content.\n\n"
+            }
         }
     } else {
         content = r.body.clone()

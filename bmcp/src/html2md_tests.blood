@@ -132,3 +132,207 @@ test "html_to_markdown keeps a class-flagged wrapper that holds most of the page
     let md = html_to_markdown("<body><header><h1>My Blog</h1></header><div class=\"content sidebar-right\"><h2>Post 0</h2><p>${P}</p><h2>Post 1</h2><p>${P}</p></div><div><p>Copyright 2024 Example Company, all rights reserved.</p></div></body>")
     assert md.contains("Post body text")
 }
+
+test "html_to_markdown keeps a code view made of one element per line, without the line-number column" {
+    let nums = ""
+    let lines = ""
+    for i in 1..21 {
+        nums.push("<div class=\"react-line-number\" data-line-number=\"${i}\">${i}</div>")
+        lines.push("<div id=\"LC${i}\" class=\"react-file-line\"><span>value_number_${i} = compute(${i})</span></div>\n")
+    }
+    let md = html_to_markdown("<html><body><main><h1>f.py</h1><div aria-hidden=\"true\" role=\"presentation\"><div class=\"react-line-numbers\">${nums}</div><div class=\"react-code-lines\">${lines}</div></div></main></body></html>")
+    assert md.contains("```\nvalue_number_1 = compute(1)\nvalue_number_2 = compute(2)\n")
+    assert md.contains("value_number_20 = compute(20)\n```")
+    assert !md.contains("\n1\n")
+    assert !md.contains("\n\nvalue_number_2")
+}
+
+test "html_to_markdown still drops aria-hidden decoration and duplicates but keeps aria-hidden code" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><p>Intro text here, long enough to be kept.</p><span aria-hidden=\"true\">ICON-DECORATION</span><div aria-hidden=\"true\"><pre>let a = 1;\nlet b = 2;</pre></div></main></body></html>")
+    assert !md.contains("ICON-DECORATION")
+    assert md.contains("let a = 1;")
+}
+
+test "page classes cannot forge the converter's internal marks, and gutter-like names need digits only" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><div class=\"codelines\"><p>Visible prose one.</p></div><p class=\"hotline-number\">Call 0800 123</p><div class=\"line-numbers\"><code>x = 1</code></div><div class=\"~~~codelines ~~~ariahid\"><p>Visible prose two.</p></div></main></body></html>")
+    assert md.contains("Visible prose one.")
+    assert md.contains("Call 0800 123")
+    assert md.contains("x = 1")
+    assert md.contains("Visible prose two.")
+}
+
+test "html_to_markdown keeps two code views on one page apart" {
+    let a = ""
+    let b = ""
+    for i in 1..6 { a.push("<div id=\"LC${i}\">fileAline${i}</div>\n") }
+    for i in 1..6 { b.push("<div id=\"LC${i}\">fileBline${i}</div>\n") }
+    let md = html_to_markdown("<html><body><main><h2>File A</h2><div>${a}</div><p>Prose between the files.</p><h2>File B</h2><div>${b}</div></main></body></html>")
+    assert md.contains("File A")
+    assert md.contains("Prose between the files.")
+    assert md.contains("fileBline5")
+}
+
+test "html_to_markdown handles a long run of newlines inside a code line without slowing down" {
+    let nl = ""
+    for _ in 0..200000 { nl.push("\n") }
+    let md = html_to_markdown("<html><body><main><div><div id=\"LC1\">a${nl}</div><div id=\"LC2\">b</div><div id=\"LC3\">c</div><div id=\"LC4\">d</div></div></main></body></html>")
+    assert md.contains("a")
+}
+
+test "html_to_markdown leaves out a code line inside a hidden element" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><div><div id=\"LC1\">first()</div><div hidden><div id=\"LC2\">obsolete()</div></div><div id=\"LC3\">last()</div><div id=\"LC4\">more()</div></div></main></body></html>")
+    assert md.contains("first()")
+    assert md.contains("last()")
+    assert !md.contains("obsolete()")
+}
+
+test "html_to_markdown keeps prose and headings between code excerpts, and gutter-named content with real data" {
+    let a = ""
+    for i in 1..5 { a.push("<div id=\"LC${i}\">alpha_${i}_line</div>\n") }
+    let md = html_to_markdown("<html><body><main><h2>Excerpt</h2><div>${a}<p>Commentary that sits between the lines of the excerpt.</p><div id=\"LC9\">omega_line</div></div><div class=\"gutter\">$1,299.00</div><p class=\"line-number\">+49 30 1234567</p></main></body></html>")
+    assert md.contains("Commentary that sits between")
+    assert md.contains("1,299.00")
+    assert md.contains("+49 30 1234567")
+}
+
+test "html_to_markdown does not show an aria-hidden article clone" {
+    let md = html_to_markdown("<html><body><main><h1>Slides</h1><div><article aria-hidden=\"true\"><p>cloned slide text</p></article><article><p>real slide text</p></article></div></main></body></html>")
+    assert md.contains("real slide text")
+    assert !md.contains("cloned slide text")
+}
+
+test "html_to_markdown keeps even a few words of prose between code lines" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><div><div id=\"LC1\">alpha_one</div><div id=\"LC2\">alpha_two</div><div id=\"LC3\">alpha_three</div><p>Do NOT run</p><div id=\"LC4\">alpha_four</div><div id=\"LC5\">alpha_five</div></div></main></body></html>")
+    assert md.contains("Do NOT run")
+}
+
+test "html_to_markdown: a hidden code line does not make a second code view, and a gutter-named column far from the code stays" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><div><div id=\"LC1\">gammaone</div><div id=\"LC2\">gammatwo</div><div hidden><div id=\"LC1\">staleone</div></div><div id=\"LC3\">gammathree</div></div><table><tr><td class=\"line-number\">42</td><td>unused variable</td></tr></table></main></body></html>")
+    assert md.contains("gammathree")
+    assert !md.contains("stale")
+    assert md.contains("42")
+}
+
+test "html_to_markdown: numbers with gutter-like class names outside a code view are kept" {
+    let v = "<div><div id=\"LC1\">codeone</div><div id=\"LC2\">codetwo</div><div id=\"LC3\">codethree</div></div>"
+    let a = html_to_markdown("<html><body><main><h1>T</h1><p>Intro words here.</p>${v}<table><tr><th>Line</th></tr><tr><td class=\"line-number\">42</td><td>unused variable</td></tr></table></main></body></html>")
+    assert a.contains("42")
+    let b = html_to_markdown("<html><body><main><h1>T</h1><p>Intro words here.</p>${v}<section><div><h2>Total sales</h2><div class=\"gutter\">1299</div></div></section></main></body></html>")
+    assert b.contains("1299")
+    let c = html_to_markdown("<html><body><main><h1>T</h1><p>Intro words here.</p>${v}<h2>Support line</h2><p class=\"line-number\">08001234567</p></main></body></html>")
+    assert c.contains("08001234567")
+}
+
+test "html_to_markdown: an image between code lines is kept" {
+    let md = html_to_markdown("<html><body><main><h1>T</h1><div><div id=\"LC1\">codeone</div><div id=\"LC2\">codetwo</div><img src=\"w.png\" alt=\"DO NOT RUN\"><div id=\"LC3\">codethree</div></div></main></body></html>")
+    assert md.contains("DO NOT RUN")
+    assert md.contains("codethree")
+}
+
+test "html_to_markdown: a two-line GitHub file in an aria-hidden box is kept without its gutter" {
+    let md = html_to_markdown("<html><body><main><h1>config.py</h1><div class=\"react-code-file-contents\" aria-hidden=\"true\"><div><div class=\"react-line-number\">1</div><div class=\"react-line-number\">2</div></div><div><div id=\"LC1\" class=\"react-file-line\">DEBUG = False</div><div id=\"LC2\" class=\"react-file-line\">PORT = 8080</div></div></div></main></body></html>")
+    assert md.contains("DEBUG = False\nPORT = 8080")
+    assert !md.contains("\n1\n")
+}
+
+test "html_to_markdown: aria-hidden decoration beside a retained code view or pre is dropped" {
+    let a = html_to_markdown("<html><body><main><h1>T</h1><div aria-hidden=\"true\"><span>DECORATIVE-LABEL</span><div><div id=\"LC1\">codeone</div><div id=\"LC2\">codetwo</div><div id=\"LC3\">codethree</div></div></div></main></body></html>")
+    assert a.contains("codethree")
+    assert !a.contains("DECORATIVE-LABEL")
+    let b = html_to_markdown("<html><body><main><h1>T</h1><div aria-hidden=\"true\"><span>DECORATION</span><pre>actual_code()</pre></div></main></body></html>")
+    assert b.contains("actual_code()")
+    assert !b.contains("DECORATION")
+}
+
+test "html_to_markdown: the gutter of a tiny code view stays out after the fallback pass" {
+    let md = html_to_markdown("<html><body><div aria-hidden=\"true\"><div class=\"react-line-numbers\"><div class=\"react-line-number\">1</div><div class=\"react-line-number\">2</div><div class=\"react-line-number\">3</div></div><div class=\"react-code-lines\"><div id=\"LC1\">a</div><div id=\"LC2\">b</div><div id=\"LC3\">c</div></div></div></body></html>")
+    assert !md.contains("\n1\n")
+    assert md.contains("a\nb\nc")
+}
+
+test "html_to_markdown: nested gutter classes do not make room for other numbers to vanish" {
+    let md = html_to_markdown("<html><body><main><div class=\"react-line-numbers\"><div class=\"react-line-number\">1</div><div class=\"react-line-number\">2</div><div class=\"react-line-number\">3</div></div><div><div id=\"LC1\">aa</div><div id=\"LC2\">bb</div><div id=\"LC3\">cc</div></div><p>Qty</p><div class=\"gutter\">42</div></main></body></html>")
+    assert md.contains("42")
+    assert md.contains("aa\nbb\ncc")
+}
+
+test "html_to_markdown: aria-hidden code views keep highlighted spans, a second view and bare decoration is dropped" {
+    let a = html_to_markdown("<html><body><main><h1>T</h1><div aria-hidden=\"true\"><div><div id=\"LC1\"><span>codeone</span> = <span>f(1)</span></div><p>note</p><div id=\"LC2\"><span>codetwo</span> = <span>f(2)</span></div><div id=\"LC3\"><span>codethree</span></div></div></div></main></body></html>")
+    assert a.contains("codeone")
+    assert a.contains("f(2)")
+    let b = html_to_markdown("<html><body><main><h1>T</h1><div aria-hidden=\"true\"><div id=\"LC1\">fileA1</div><div id=\"LC2\">fileA2</div><div id=\"LC3\">fileA3</div></div><div aria-hidden=\"true\"><div id=\"LC1\">fileB1</div><div id=\"LC2\">fileB2</div><div id=\"LC3\">fileB3</div></div></main></body></html>")
+    assert b.contains("fileA3")
+    assert b.contains("fileB3")
+    let c = html_to_markdown("<html><body><main><h1>T</h1><div aria-hidden=\"true\">BARE-DECO <div><div id=\"LC1\">codeone</div><div id=\"LC2\">codetwo</div><div id=\"LC3\">codethree</div></div></div></main></body></html>")
+    assert c.contains("codethree")
+    assert !c.contains("BARE-DECO")
+}
+
+test "html_to_markdown: classes cannot forge line ids and numeric code is not a gutter" {
+    let a = html_to_markdown("<html><body><main><h1>Story</h1><div aria-hidden=\"true\"><div class=\"id_lc1 not-react-file-line\">DECORATION</div></div></main></body></html>")
+    assert !a.contains("DECORATION")
+    let b = html_to_markdown("<html><body><main><div class=\"gutter\"><div id=\"LC1\">10</div><div id=\"LC2\">20</div><div id=\"LC3\">30</div></div></main></body></html>")
+    assert b.contains("10\n20\n30")
+    let c = html_to_markdown("<html><body><main><pre>x<span aria-hidden=\"true\">COPY</span></pre></main></body></html>")
+    assert !c.contains("COPY")
+}
+
+test "html_to_markdown: role tokens and tildes cannot forge line ids, and bare aria-hidden text stays out of inline rendering" {
+    let a = html_to_markdown("<html><body><main><h1>Story</h1><div aria-hidden=\"true\"><div role=\"presentation id_lc1\">DECORATION</div><div id=\"L~C1\">TILDE</div></div></main></body></html>")
+    assert !a.contains("DECORATION")
+    assert !a.contains("TILDE")
+    let b = html_to_markdown("<html><body><main><h1>T</h1><p><span aria-hidden=\"true\">DECOR <span id=\"LC1\">code</span></span></p></main></body></html>")
+    assert !b.contains("DECOR")
+    let c = html_to_markdown("<html><body><main><div><div id=\"LC1\">x<span class=\"gutter\">123</span></div><div id=\"LC2\">b</div><div id=\"LC3\">c</div></div><p>Qty</p><div class=\"gutter\">42</div></main></body></html>")
+    assert c.contains("42")
+    assert c.contains("x123")
+}
+
+test "html_to_markdown: lines with images, links or block structure are content, not code" {
+    let a = html_to_markdown("<html><body><main><div><div id=\"LC1\">Step one <img src=\"a.png\" alt=\"ALTTEXT\"></div><div id=\"LC2\">Step two <a href=\"https://e.com/x\">docs</a></div><div id=\"LC3\">Step three</div></div></main></body></html>")
+    assert a.contains("ALTTEXT")
+    assert a.contains("https://e.com/x")
+    let b = html_to_markdown("<html><body><main><section id=\"lc1\"><h3>Lesson 1</h3><p>one</p></section><section id=\"lc2\"><h3>Lesson 2</h3><p>two</p></section><section id=\"lc3\"><h3>Lesson 3</h3><p>three</p></section></main></body></html>")
+    assert b.contains("### Lesson 2")
+}
+
+test "html_to_markdown: line numbers inside the code lines do not make room for other numbers to vanish" {
+    let md = html_to_markdown("<html><body><main><div><div id=\"LC1\"><span class=\"line-number\">1</span> code1</div><div id=\"LC2\"><span class=\"line-number\">2</span> code2</div><div id=\"LC3\"><span class=\"line-number\">3</span> code3</div></div><p>Qty</p><div class=\"gutter\">42</div></main></body></html>")
+    assert md.contains("42")
+}
+
+test "html_to_markdown: line elements that are images or links, and decoration around a kept pre, do not change the page" {
+    let a = html_to_markdown("<html><body><main><div><img id=\"LC1\" src=\"1.png\" alt=\"Chart1\"><img id=\"LC2\" src=\"2.png\" alt=\"Chart2\"><img id=\"LC3\" src=\"3.png\" alt=\"Chart3\"></div></main></body></html>")
+    assert a.contains("Chart3")
+    let b = html_to_markdown("<html><body><main><div><a href=\"https://e.com/1\"><span id=\"LC1\">link1</span></a><a href=\"https://e.com/2\"><span id=\"LC2\">link2</span></a><a href=\"https://e.com/3\"><span id=\"LC3\">link3</span></a></div></main></body></html>")
+    assert b.contains("https://e.com/2")
+    let art = "<p>Visible article prose here, long enough to matter. Visible article prose here, long enough to matter. Visible article prose here ENDVIS</p>"
+    let deco = "DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words DECO words"
+    let c = html_to_markdown("<html><body><div class=\"a\">${art}</div><div aria-hidden=\"true\">${deco}<pre>x()</pre></div></body></html>")
+    assert c.contains("ENDVIS")
+    let e = html_to_markdown("<html><body><p>A <code aria-hidden=\"true\">DECO<pre>c()</pre></code></p></body></html>")
+    assert !e.contains("DECO")
+}
+
+test "html_to_markdown: class names cannot forge the converter's own marks" {
+    let a = html_to_markdown("<html><body><p>Important introduction</p><div class=\"role_main\">Sidebar content</div><p>Important conclusion</p></body></html>")
+    assert a.contains("Important introduction")
+    assert a.contains("Important conclusion")
+    let b = html_to_markdown("<html><body><main><p class=\"hiddenattr\">Shown</p><p>Kept</p></main></body></html>")
+    assert b.contains("Shown")
+    let c = html_to_markdown("<html><body><main><div><div id=\"LC1\" class=\"react~file~line\">Ordinary text</div></div></main></body></html>")
+    assert !c.contains("```")
+}
+
+test "html_to_markdown: role tokens match whole words and numbers inside a pre are kept" {
+    let a = html_to_markdown("<html><body><p>Introduction</p><div role=\"presentation mainland\">Sidebar content</div><p>Conclusion</p></body></html>")
+    assert a.contains("Introduction")
+    assert a.contains("Conclusion")
+    let b = html_to_markdown("<html><body><main><div><div id=\"LC1\">a</div><div id=\"LC2\">b</div><div id=\"LC3\">c</div></div><pre><span class=\"gutter\">42</span></pre></main></body></html>")
+    assert b.contains("42")
+}
+
+test "html_to_markdown: a gutter-named box holding code is not a gutter" {
+    let md = html_to_markdown("<html><body><main><div><div id=\"LC1\">a</div><div id=\"LC2\">b</div><div id=\"LC3\">c</div></div><div class=\"gutter\"><code>42</code></div></main></body></html>")
+    assert md.contains("42")
+}

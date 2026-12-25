@@ -230,11 +230,11 @@ priv fn parse_attrs(s: str, from: u64, end: u64) -> Attrs {
             "href" => a.href = decode(val),
             "src" => a.src = decode(val),
             "alt" => a.alt = decode(val),
-            "class" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 2048u64 { val[0u64..val.floor_char_boundary(2048u64)].clone() } else { val.clone() }; a.mark.push(" "); a.mark.push(lower(v).replace(" ", "  ")) } },
-            "id" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" id_"); a.mark.push(lower(v).replace(" ", "_")) } },
-            "role" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" role_"); a.mark.push(lower(v)) } },
+            "class" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 2048u64 { val[0u64..val.floor_char_boundary(2048u64)].clone() } else { val.clone() }; a.mark.push(" ${lower(v).replace("~", ".").replace(" ", "  ")}".replace(" id_", " cid_").replace("role_", "crole.").replace("hiddenattr", "hidden.attr")) } },
+            "id" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" id_"); a.mark.push(lower(v).replace("~", ".").replace(" ", "_")) } },
+            "role" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" role_"); a.mark.push(lower(v).replace("~", ".").replace(" ", " role_")) } },
             "hidden" => a.mark.push(" hiddenattr"),
-            "aria-hidden" => { if lower(val) == "true" { a.mark.push(" hiddenattr") } },
+            "aria-hidden" => { if lower(val) == "true" { a.mark.push(" ~~ariahid") } },
             _ => (),
         }
     }
@@ -336,7 +336,7 @@ priv fn finish_boiler(mut d: Doc) {
     inm.push(false)
     while i < n {
         let pm: bool = inm[d.parents[i]]
-        inm.push(pm || d.tags[i] == "main" || d.tags[i] == "article" || d.marks[i].contains("role_main"))
+        inm.push(pm || d.tags[i] == "main" || d.tags[i] == "article" || has_class_token(d.marks[i].clone(), "role_main"))
         d.bl[i] = compute_boiler(d, i, pm)
         // accordion headings: <h3><button>Question</button></h3>
         if d.tags[i] == "button" {
@@ -360,18 +360,69 @@ priv fn finish_boiler(mut d: Doc) {
     }
     let q: u64 = 1u64
     while q < n {
-        if d.bl[q] && !is_skipped(d.tags[q]) && !d.marks[q].contains("hiddenattr") && (heads[q] >= 3u64 || tl[q] * 2u64 >= tl[0]) { d.bl[q] = false }
+        if d.bl[q] && !is_skipped(d.tags[q]) && !has_class_token(d.marks[q].clone(), "hiddenattr") && (heads[q] >= 3u64 || tl[q] * 2u64 >= tl[0]) { d.bl[q] = false }
         q = q + 1u64
+    }
+    let lcsum: u64 = mark_code_lines(mut d, tl)
+    let cl_below: Vec<bool> = []
+    for _ in 0..n { cl_below.push(false) }
+    let cq: u64 = n
+    while cq > 1u64 {
+        cq = cq - 1u64
+        if d.marks[cq].contains("~~codelines") || cl_below[cq] { cl_below[d.parents[cq]] = true }
+    }
+    // aria-hidden="true" hides an element from assistive technology only. It is treated as hidden (icons, duplicated
+    // labels, off-screen copies), except around a code view or a <pre>, which pages mark this way because the
+    // screen-reader version of the code is somewhere else.
+    let aria_drop: Vec<bool> = aria_drop_vec(d)
+    for h in 1..n { if aria_drop[h] { d.bl[h] = true } }
+    // line-number columns of code views (a code block has the lines, the numbers are noise): an element whose class is
+    // one of the usual gutter names, whose text is digits only, inside a box (up to three levels up) that holds nothing
+    // but the code lines and such numbers
+    let gcand: Vec<bool> = []
+    let gsum: Vec<u64> = []
+    let gnest: Vec<bool> = []
+    for _ in 0..n { gcand.push(false); gsum.push(0u64); gnest.push(false) }
+    if lcsum > 0u64 {
+        let ulc: Vec<bool> = []
+        ulc.push(false)
+        for h in 1..n { ulc.push(ulc[d.parents[h]] || has_lc_id(d.marks[h]) || d.tags[h] == "pre" || d.tags[h] == "code") }
+        for h in 1..n {
+            if !ulc[h] && d.tags[h] != "pre" && d.tags[h] != "code" && heads[h] < 3u64 && !d.marks[h].contains("~~keeparia") && is_gutter_class(d.marks[h].clone()) && only_digits(d, h, 0u64) { gcand[h] = true }
+        }
+        // the digits of the innermost candidates only (a column and each of its numbers are one gutter, counted once)
+        let hq: u64 = n
+        while hq > 1u64 {
+            hq = hq - 1u64
+            if gcand[hq] || gnest[hq] {
+                gnest[d.parents[hq]] = true
+                if gcand[hq] && !gnest[hq] {
+                    let a: u64 = d.parents[hq]
+                    let k: u64 = 0u64
+                    while a > 0u64 && k < 3u64 { gsum[a] = gsum[a] + tl[hq]; a = d.parents[a]; k = k + 1u64 }
+                }
+            }
+        }
+        for h in 1..n {
+            if !gcand[h] { continue }
+            let a: u64 = d.parents[h]
+            let k: u64 = 0u64
+            while a > 0u64 && k < 3u64 {
+                if cl_below[a] && tl[a] <= lcsum + gsum[a] { d.bl[h] = true; d.marks[h] = "${d.marks[h]} ~~gutter"; break }
+                a = d.parents[a]
+                k = k + 1u64
+            }
+        }
     }
     // a node holding the page's <main>, <article> or role=main is never boilerplate
     let guarded: u64 = 0u64
     let j: u64 = 1u64
     while j < n && guarded < 64u64 {
-        if d.tags[j] == "main" || d.tags[j] == "article" || d.marks[j].contains("role_main") {
+        if d.tags[j] == "main" || d.tags[j] == "article" || has_class_token(d.marks[j].clone(), "role_main") {
             guarded = guarded + 1u64
             let hidden: bool = false
             let c0: u64 = j
-            while c0 > 0u64 { if is_skipped(d.tags[c0]) || d.marks[c0].contains("hiddenattr") { hidden = true }; c0 = d.parents[c0] }
+            while c0 > 0u64 { if is_skipped(d.tags[c0]) || has_class_token(d.marks[c0].clone(), "hiddenattr") || aria_drop[c0] { hidden = true }; c0 = d.parents[c0] }
             if hidden { j = j + 1u64; continue }
             let cur: u64 = j
             while cur > 0u64 { d.bl[cur] = false; cur = d.parents[cur] }
@@ -380,11 +431,36 @@ priv fn finish_boiler(mut d: Doc) {
     }
 }
 
+/// Elements hidden by aria-hidden="true" (which hides from screen readers only: icons, duplicated labels, off-screen
+/// copies). Kept: a <pre> and what leads to it, a detected code view with the path leading to it (marked ~~keeparia),
+/// and everything inside those; their aria-hidden siblings are still dropped.
+priv fn has_class_token(mark: str, token: str) -> bool {
+    for w in mark.split(" ") { if w == token { return true } }
+    false
+}
+
+priv fn aria_drop_vec(d: Doc) -> Vec<bool> {
+    let n: u64 = d.tags.len()
+    let pb: Vec<bool> = pre_below_vec(d)
+    let ah: Vec<bool> = []
+    let under: Vec<bool> = []
+    let out: Vec<bool> = []
+    ah.push(false); under.push(false); out.push(false)
+    for i in 1..n {
+        let p: u64 = d.parents[i]
+        ah.push(ah[p] || d.marks[i].contains("~~ariahid"))
+        under.push((under[p] && !d.marks[i].contains("~~ariahid")) || d.tags[i] == "pre" || d.marks[i].contains("~~codelines") || has_lc_id(d.marks[i]))
+        out.push(ah[i] && !under[i] && !pb[i] && !d.marks[i].contains("~~keeparia"))
+    }
+    out
+}
+
 /// Fallback: only tag-based and hidden-attribute boilerplate, no class/id heuristics.
 priv fn strict_boiler(mut d: Doc) {
     let n: u64 = d.tags.len()
     let i: u64 = 1u64
-    while i < n { d.bl[i] = is_skipped(d.tags[i]) || d.marks[i].contains("hiddenattr"); i = i + 1u64 }
+    let ad: Vec<bool> = aria_drop_vec(d)
+    while i < n { d.bl[i] = is_skipped(d.tags[i]) || has_class_token(d.marks[i].clone(), "hiddenattr") || d.marks[i].contains("~~gutter") || ad[i]; i = i + 1u64 }
 }
 
 priv fn has_word(mark: str, words: Vec<str>) -> bool {
@@ -413,7 +489,7 @@ priv fn compute_boiler(d: Doc, id: u64, in_main: bool) -> bool {
     if is_skipped(t) { return true }
     let m: str = d.marks[id].clone()
     if m.is_empty() { return false }
-    if m.contains("hiddenattr") { return true }
+    if has_class_token(m.clone(), "hiddenattr") { return true }
     if t == "html" || t == "body" || t == "main" || t == "article" { return false }
     // inside the author's own <main>/<article> only unmistakable furniture counts ("menu" may be a restaurant menu)
     if in_main { return has_word(m, ["related", "cookie", "cookies", "advert", "ads", "social", "share", "sharing", "popup", "modal", "newsletter", "subscribe", "breadcrumb", "breadcrumbs", "toc", "editsection", "pagination", "printfooter", "noprint"]) }
@@ -424,7 +500,7 @@ priv fn compute_boiler(d: Doc, id: u64, in_main: bool) -> bool {
 priv fn measure(d: Doc, id: u64, mut text: Vec<u64>, mut link: Vec<u64>, in_link: bool) {
     let t: str = d.tags[id].clone()
     if t == "#text" {
-        let l: u64 = d.texts[id].trim().len()
+        let l: u64 = if id > 0u64 && is_boiler(d, id) { 0u64 } else { d.texts[id].trim().len() }
         text[id] = l
         if in_link { link[id] = l }
         return
@@ -450,7 +526,7 @@ priv fn find_tag(d: Doc, tag: str) -> Vec<u64> {
     let out: Vec<u64> = []
     let i: u64 = 1u64
     while i < d.tags.len() {
-        if d.tags[i] == tag || (tag == "main" && d.marks[i].contains("role_main")) { out.push(i) }
+        if d.tags[i] == tag || (tag == "main" && has_class_token(d.marks[i].clone(), "role_main")) { out.push(i) }
         i = i + 1u64
     }
     out
@@ -535,7 +611,7 @@ priv fn esc(s: str) -> str {
 /// Inline text of a subtree (no block structure); used for headings, links, table cells, list items' first line.
 priv fn inline(d: Doc, id: u64, base_in_pre: bool) -> str {
     let t: str = d.tags[id].clone()
-    if t == "#text" { return if base_in_pre { d.texts[id].clone() } else { esc(squeeze(d.texts[id])) } }
+    if t == "#text" { if id > 0u64 && is_boiler(d, id) { return "" }; return if base_in_pre { d.texts[id].clone() } else { esc(squeeze(d.texts[id])) } }
     if id > 0u64 && is_boiler(d, id) { return "" }
     if t == "code" || t == "kbd" || t == "samp" {
         let x: str = squeeze(raw_text(d, id)).trim()
@@ -577,7 +653,7 @@ priv fn lead(s: str) -> str { if s.len() > 0u64 && is_space(s.byte(0u64)) { " " 
 priv fn trail(s: str) -> str { if s.len() > 0u64 && is_space(s.byte(s.len() - 1u64)) { " " } else { "" } }
 
 priv fn raw_text(d: Doc, id: u64) -> str {
-    if d.tags[id] == "#text" { return d.texts[id].clone() }
+    if d.tags[id] == "#text" { if id > 0u64 && is_boiler(d, id) { return "" }; return d.texts[id].clone() }
     if d.tags[id] == "br" { return "\n" }
     if id > 0u64 && is_boiler(d, id) { return "" }
     let out: str = ""
@@ -585,6 +661,161 @@ priv fn raw_text(d: Doc, id: u64) -> str {
     // one <div>/<p>/<li>/<tr> per code line (Expressive Code and similar) carries no newline of its own
     if (d.tags[id] == "div" || d.tags[id] == "p" || d.tags[id] == "li" || d.tags[id] == "tr") && !out.is_empty() && !out.ends_with("\n") { out.push("\n") }
     out
+}
+
+/// For each node: does a <pre> sit somewhere below it.
+priv fn pre_below_vec(d: Doc) -> Vec<bool> {
+    let n: u64 = d.tags.len()
+    let pb: Vec<bool> = []
+    for _ in 0..n { pb.push(false) }
+    let pr: u64 = n
+    while pr > 1u64 {
+        pr = pr - 1u64
+        if d.tags[pr] == "pre" || pb[pr] { pb[d.parents[pr]] = true }
+    }
+    pb
+}
+
+priv fn is_gutter_class(mark: str) -> bool {
+    for whole in mark.split(" ") {
+        match whole {
+            "line-number" | "line-numbers" | "react-line-number" | "react-line-numbers" | "lines-num" | "blob-num" | "linenos" | "linenumber" | "linenumbers" | "line_number" | "line_numbers" | "gutter" => return true,
+            _ => (),
+        }
+    }
+    false
+}
+
+/// True when everything below `id` is digits and white space (a line-number column), within a bounded walk: a limit
+/// reached, an image or any other character means false (the element is kept).
+priv fn only_digits(d: Doc, id: u64, depth: u64) -> bool {
+    if depth > 6u64 { return false }
+    if d.tags[id] == "#text" {
+        let t: str = d.texts[id].clone()
+        if t.len() > 64u64 { return false }
+        for i in 0..t.len() { let c: u8 = t.byte(i); if !((c >= 48u8 && c <= 57u8) || is_space(c)) { return false } }
+        return true
+    }
+    if is_skipped(d.tags[id]) { return true }
+    if d.tags[id] == "img" || d.tags[id] == "code" || d.tags[id] == "pre" { return false }
+    let seen: u64 = 0u64
+    for k in d.kids[id].clone() {
+        seen = seen + 1u64
+        if seen > 2_000_000u64 { return false }
+        if !only_digits(d, k, depth + 1u64) { return false }
+    }
+    true
+}
+
+/// True when a class/id mark holds the id `LC<digits>` that GitHub and GitLab give to the content of line N of a code view.
+priv fn has_lc_id(mark: str) -> bool {
+    for whole in mark.split(" ") {
+        if whole.starts_with("id_lc") && whole.len() > 5u64 {
+            let ok: bool = true
+            for i in 5u64..whole.len() { let c: u8 = whole.byte(i); if c < 48u8 || c > 57u8 { ok = false } }
+            if ok { return true }
+        }
+    }
+    false
+}
+
+/// Text of the `LC<n>` line elements below `id`, one per line (their own newline text nodes are not added again).
+priv fn lc_lines_text(d: Doc, id: u64) -> str {
+    let out: str = ""
+    let ls: Vec<u64> = []
+    lc_collect(d, id, mut ls)
+    for l in ls {
+        let t: str = raw_text(d, l)
+        let e: u64 = t.len()
+        while e > 0u64 && t.byte(e - 1u64) == 10u8 { e = e - 1u64 }
+        out.push(t[0u64..e]); out.push("\n")
+    }
+    out
+}
+
+priv fn lc_collect(d: Doc, id: u64, mut out: Vec<u64>) {
+    if out.len() > 2_000_000u64 { return }
+    if has_lc_id(d.marks[id]) { out.push(id); return }
+    for k in d.kids[id].clone() { if !is_boiler(d, k) { lc_collect(d, k, mut out) } }
+}
+
+/// The number N of an `LC<N>` id mark (first match), 0 when none.
+priv fn lc_number(mark: str) -> u64 {
+    for whole in mark.split(" ") {
+        if whole.starts_with("id_lc") && whole.len() > 5u64 {
+            let v: u64 = 0u64
+            let ok: bool = true
+            for i in 5u64..whole.len() { let c: u8 = whole.byte(i); if c < 48u8 || c > 57u8 || v > 100_000_000u64 { ok = false; break }; v = v * 10u64 + (c - 48u8).to_u64() }
+            if ok { return v }
+        }
+    }
+    0u64
+}
+
+/// A code view made of one element per line (ids LC1, LC2, ... counting up, one file) outside any <pre>: mark the common
+/// ancestor of the lines. Several files on one page (the numbers restart) are left alone.
+priv fn mark_code_lines(mut d: Doc, tl: Vec<u64>) -> u64 {
+    let n: u64 = d.tags.len()
+    let in_pre: Vec<bool> = []
+    in_pre.push(false)
+    let in_lc: Vec<bool> = []
+    in_lc.push(false)
+    let hid: Vec<bool> = []
+    hid.push(false)
+    let first: u64 = 0u64
+    let last: u64 = 0u64
+    let count: u64 = 0u64
+    let prev: u64 = 0u64
+    let lcsum: u64 = 0u64
+    let aborted: bool = false
+    let in_a: Vec<bool> = []
+    in_a.push(false)
+    let pathed: Vec<bool> = []
+    for _ in 0..n { pathed.push(false) }
+    for i in 1..n {
+        in_pre.push(in_pre[d.parents[i]] || d.tags[i] == "pre")
+        in_lc.push(in_lc[d.parents[i]] || has_lc_id(d.marks[i]))
+        // lines that hold structure (images, links, headings, tables, lists, paragraphs) are content, not code
+        if in_lc[d.parents[i]] && !d.bl[i] { match d.tags[i] { "img" | "a" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "ul" | "ol" | "dl" | "p" | "section" | "article" | "blockquote" | "form" => { aborted = true }, _ => () } }
+        in_a.push(in_a[d.parents[i]] || d.tags[i] == "a")
+        if has_lc_id(d.marks[i]) && (in_a[i] || d.tags[i] == "img") { aborted = true }
+        if has_lc_id(d.marks[i]) && !in_lc[d.parents[i]] { match d.tags[i] { "section" | "article" | "table" | "ul" | "ol" | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" => { aborted = true }, _ => () } }
+        hid.push(hid[d.parents[i]] || d.bl[i])
+        let k: u64 = lc_number(d.marks[i])
+        if k > 0u64 && has_lc_id(d.marks[i]) && !hid[i] {
+            // whatever else happens, text of a code view is never dropped for being aria-hidden: keep the path to every line
+            let up0: u64 = i
+            while up0 > 0u64 && !pathed[up0] { pathed[up0] = true; d.marks[up0] = "${d.marks[up0]} ~~keeparia"; up0 = d.parents[up0] }
+            if in_pre[i] || k <= prev || (d.tags[i].len() == 2u64 && d.tags[i].byte(0u64) == 104u8) { aborted = true }
+            prev = k
+            if count == 0u64 { first = i }
+            if !in_lc[d.parents[i]] { lcsum = lcsum + tl[i] }; last = i; count = count + 1u64
+        }
+    }
+    if aborted || count == 0u64 || (count < 3u64 && !has_class_token(d.marks[first].clone(), "react-file-line")) { return 0u64 }
+    let on_path: Vec<bool> = []
+    for _ in 0..n { on_path.push(false) }
+    let c: u64 = d.parents[first]
+    while c > 0u64 { on_path[c] = true; c = d.parents[c] }
+    let anc: u64 = d.parents[last]
+    while anc > 0u64 && !on_path[anc] { anc = d.parents[anc] }
+    // text of the container outside the lines (prose between files, annotations) means this is not a plain code view
+    // an image between the lines (its alt text is content) means this is not a plain code view
+    let sub: Vec<bool> = []
+    sub.push(false)
+    let img_inside: bool = false
+    for i in 1..n {
+        sub.push(sub[d.parents[i]] || i == anc)
+        if sub[i] && d.tags[i] == "img" && !in_lc[i] && !d.bl[i] { img_inside = true }
+    }
+    if img_inside { return 0u64 }
+    if anc > 0u64 && tl[anc] <= lcsum {
+        d.marks[anc] = "${d.marks[anc]} ~~codelines"
+        let up: u64 = anc
+        while up > 0u64 { d.marks[up] = "${d.marks[up]} ~~keeparia"; up = d.parents[up] }
+        return lcsum
+    }
+    0u64
 }
 
 priv fn is_block(t: str) -> bool {
@@ -624,7 +855,7 @@ priv fn emit_children(d: Doc, id: u64, mut w: W, prefix: str) {
     let run: str = ""
     for k in d.kids[id].clone() {
         let t: str = d.tags[k].clone()
-        if t == "#text" || (is_inline_tag(t) && !is_boiler(d, k)) {
+        if (t == "#text" && !is_boiler(d, k)) || (is_inline_tag(t) && !is_boiler(d, k)) {
             run.push(inline(d, k, false))
         } else {
             flush_run(mut w, mut run, prefix)
@@ -648,8 +879,10 @@ priv fn flush_run(mut w: W, mut run: str, prefix: str) {
 priv fn emit(d: Doc, id: u64, mut w: W, prefix: str) {
     if w.out.len() > 8_388_608u64 { return }
     let t: str = d.tags[id].clone()
-    if t == "#text" { let x = squeeze(d.texts[id]).trim(); if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(esc(x)); w.out.push("\n\n") }; return }
+    if t == "#text" { if id > 0u64 && is_boiler(d, id) { return }; let x = squeeze(d.texts[id]).trim(); if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(esc(x)); w.out.push("\n\n") }; return }
     if id > 0u64 && is_boiler(d, id) { return }
+    // a code view that has one element per line instead of a <pre> (the React code view of GitHub)
+    if t == "div" && d.marks[id].contains("~~codelines") { t = "pre" }
     match t {
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
             let lvl: u64 = d.tags[id].byte(1u64).to_u64() - 48u64
@@ -670,7 +903,7 @@ priv fn emit(d: Doc, id: u64, mut w: W, prefix: str) {
             }
         },
         "pre" => {
-            let code0: str = raw_text(d, id)
+            let code0: str = if d.marks[id].contains("~~codelines") { lc_lines_text(d, id) } else { raw_text(d, id) }
             // a code block is cut at 512 KiB: nested quotes and lists re-copy it once per level
             let code: str = if code0.len() > 524_288u64 { "${code0[0u64..code0.floor_char_boundary(524_288u64)]}\n[code block cut at 512 KiB]" } else { code0.clone() }
             let lines: Vec<str> = code.split("\n")
@@ -806,6 +1039,21 @@ priv fn emit_table(d: Doc, id: u64, mut w: W, prefix: str) {
         ri = ri + 1u64
     }
     w.out.push("\n")
+}
+
+/// Length of the text outside navigation, footers, scripts, styles and hidden parts (what the converter could keep at
+/// most), independent of which region it picks. Used to decide whether a page really has almost no text.
+pub fn html_visible_len(html: str) -> u64 {
+    let d = parse_html(html)
+    let n: u64 = d.tags.len()
+    let text: Vec<u64> = []
+    let link: Vec<u64> = []
+    for _ in 0..n { text.push(0u64); link.push(0u64) }
+    // aria-hidden only hides from screen readers, so its text counts here: this is the page's visible text
+    let i: u64 = 1u64
+    while i < n { d.bl[i] = is_skipped(d.tags[i]) || has_class_token(d.marks[i].clone(), "hiddenattr"); i = i + 1u64 }
+    measure(d, 0u64, mut text, mut link, false)
+    text[0u64]
 }
 
 /// Main entry: HTML text to Markdown.

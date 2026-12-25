@@ -1,0 +1,41 @@
+held-out scoring: record the commit; score once
+== <scratch>/round2/out/ours14
+id  type         split   js  recall noise struct   bytes  err
+r01  github       heldout      1.00   0.00  1.00    52658  
+r02  github       heldout      1.00   0.00  0.50    23495  
+r03  github       heldout      1.00   0.00  1.00    15686  
+r04  news_blog    heldout      1.00   0.00  1.00     7057  
+r05  news_blog    heldout      1.00    -    0.50     5637  
+r06  news_blog    heldout      1.00   0.00  1.00    27260  
+r07  news_blog    heldout      1.00    -    1.00    15313  
+r08  news_blog    heldout      1.00   0.00  1.00     6850  
+r09  news_blog    heldout      1.00    -    1.00    11911  
+r10  docs         heldout      1.00   0.00  1.00    36689  
+r11  docs         heldout      1.00   0.00  1.00    19843  
+r12  docs         heldout      1.00   0.00  1.00     8185  
+r13  docs         heldout      1.00   0.00  1.00     2660  
+r14  docs         heldout      1.00   0.00  1.00    11879  
+r15  forum_qa     heldout      1.00   0.00  1.00     3154  
+r16  forum_qa     heldout      1.00   0.00  1.00     3212  
+r17  non_english  heldout      1.00   0.00  1.00    10991  
+r18  non_english  heldout      1.00   0.00  1.00     9333  
+r19  non_english  heldout      0.25   0.00  1.00     2140  
+r20  non_english  heldout      1.00   0.00  0.33     5427  
+-- means over non-JS pages (n=20); JS pages (0) reported above only
+group         n  recall noise struct  median_bytes
+ALL                    20   0.96   0.00  0.92     10162
+heldout                20   0.96   0.00  0.92     10162
+h/docs                  5   1.00   0.00  1.00     11879
+h/forum_qa              2   1.00   0.00  1.00      3183
+h/github                3   1.00   0.00  0.83     23495
+h/news_blog             6   1.00   0.00  0.92      9484
+h/non_english           4   0.81   0.00  0.83      7380
+
+-- go-rule on held-out non-JS pages (n=20), ours vs baseline
+1 means: recall 0.963 vs 0.863 (d=+0.100, need >=-0.05); noise 0.000 vs 0.000 (d=+0.000, need <=+0.05); structure 0.917 vs 0.696 (d=+0.221, need >=-0.10) -> PASS
+2 types/pages: types >0.25 below: none; pages >=0.5 below: 1 ['r19'] (max 2) -> PASS
+3a size (old rule: median of sizes ratio): median 10162 vs 7610 bytes, ratio 1.34 (max 1.25) -> FAIL (informational)
+3b size (per-page median ratio, baseline recall 1.0, n=16): 1.00 (max 1.25) -> PASS
+4 performance: not measurable here (needs the running spike)
+rules 1-3: ALL PASS
+

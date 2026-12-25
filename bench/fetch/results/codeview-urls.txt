@@ -1,0 +1,8 @@
+# Pages used for the code-view check (fetched 2026-12-25; originals not republished)
+https://github.com/psf/requests/blob/main/src/requests/models.py
+https://github.com/microsoft/vscode/blob/main/src/vs/base/common/strings.ts
+https://github.com/psf/requests/blob/main/README.md
+https://github.com/torvalds/linux/blob/master/kernel/fork.c
+https://github.com/psf/requests/blob/main/pyproject.toml
+https://gitlab.com/gitlab-org/gitlab-foss/-/blob/master/Gemfile  (content is built by JavaScript: converter keeps nothing, cannot be fixed without running scripts)
+# Not usable: codeberg.org, sr.ht, savannah, kernel.org cgit, gitea.com answered with anti-bot pages, a sign-in page or 4xx.
