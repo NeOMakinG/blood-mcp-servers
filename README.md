@@ -4,17 +4,28 @@ Tiny native [MCP](https://modelcontextprotocol.io) servers written in [Blood](ht
 one binary, `bmcp`. Two servers so far: **`bmcp git`, a read-only git server** (status, diffs, log, show, branches; no
 add/commit/checkout/reset/merge; some calls, like an unstaged diff, may refresh git's index cache, see docs/compat.md) and **`bmcp fetch`, a web page fetcher** that returns pages as Markdown behind an address policy (see below). No Node or Python runtime, about 1.2 MB, about 1.2 ms to answer `tools/list`, a few MB per session.
 
-**Status: pre-alpha.** `git` and `fetch` work; `filesystem` is not planned: native rivals already start in about a millisecond ([docs/research/filesystem-rivals.md](docs/research/filesystem-rivals.md), [ADR 0001](docs/adr/0001-scope.md)).
+**Status: v0.1.0, early.** `git` and `fetch` work; `filesystem` is not planned: native rivals already start in about a millisecond ([docs/research/filesystem-rivals.md](docs/research/filesystem-rivals.md), [ADR 0001](docs/adr/0001-scope.md)).
 It has the same tool names and arguments as the official `mcp-server-git` for these seven tools, with listed differences ([docs/compat.md](docs/compat.md)). It is **not** a full drop-in: it lacks the official write tools and also `git_remote` and `git_diff_summary`, and with `--repository` it refuses some repositories (initialised submodules, shared clones, `include` config).
 
 ## Quick start
+From a release (Linux x86-64 or macOS arm64; set `P=linux-x86_64` or `P=macos-arm64` and `V` to the release tag; `curl` does not set the macOS quarantine attribute):
+```sh
+V=v0.1.0; P=linux-x86_64; F="bmcp-$V-$P.tar.gz"
+curl -fLO "https://github.com/NeOMakinG/blood-mcp-servers/releases/download/$V/$F" \
+  && curl -fLO "https://github.com/NeOMakinG/blood-mcp-servers/releases/download/$V/$F.sha256" \
+  && { sha256sum -c "$F.sha256" 2>/dev/null || shasum -a 256 -c "$F.sha256"; } \
+  && tar -xzf "$F" \
+  && claude mcp add git -- "$PWD/bmcp-$V-$P/bmcp" git \
+  && claude mcp add fetch -- "$PWD/bmcp-$V-$P/bmcp" fetch
+```
+Other MCP clients: use the same command and arguments in their config.
 From source (Blood v0.0.22 and Clang 16 or newer; `scripts/install-blood.sh` installs the pinned, checksum-verified toolchain; `git` must be on PATH, and `--repository` also needs `realpath` and `find`):
 ```sh
 make                                              # builds build/bmcp
-claude mcp add git -- "$PWD/build/bmcp" git        # or any MCP client config:
-# { "command": "/path/to/bmcp", "args": ["git", "--repository", "/path/to/repo"] }
+claude mcp add git -- "$PWD/build/bmcp" git
+# any MCP client config: { "command": "/path/to/bmcp", "args": ["git", "--repository", "/path/to/repo"] }
 ```
-Prebuilt binaries (Linux x86-64 needing glibc 2.34 or newer and an AVX2 CPU; macOS arm64 on macOS 15 or newer; no toolchain; `git` on PATH for `bmcp git`, curl 7.81 or newer for `bmcp fetch`) are planned for the v0.1.0 release, with `.sha256` files. There is no release yet. On macOS a browser-downloaded binary must be un-quarantined first. See [docs/install.md](docs/install.md).
+Prebuilt binaries (Linux x86-64 needing glibc 2.34 or newer and an AVX2 CPU; macOS arm64 on macOS 15 or newer; no toolchain; `git` on PATH for `bmcp git`, curl 7.81 or newer for `bmcp fetch`) are attached to each release, with `.sha256` files. On macOS a browser-downloaded binary must be un-quarantined first. See [docs/install.md](docs/install.md).
 For the read-only tools, switching from the official `mcp-server-git` is a `command`/`args` change (differences in [docs/compat.md](docs/compat.md)). Tested clients: [docs/clients.md](docs/clients.md).
 
 In practice: compared with the official `mcp-server-git`, a session starts about 0.3 s sooner and uses about 50 MB less memory per session (direct launch; USS, average over 10 concurrent sessions); status and unstaged-diff calls take about the same time (within 0.4 ms in our runs; `git_diff` and `git_diff_staged` were not measured).

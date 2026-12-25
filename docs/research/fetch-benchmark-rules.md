@@ -1,5 +1,7 @@
 # Fetch quality benchmark: scoring rule (fixed before any converter code)
 
+**History note:** the repository history was rewritten on 2026-12-25, so the commit times of this repository come from git itself (author and committer dates) and not from GitHub's push log; commits mentioned below as "before X" refer to that git history. Git dates are set by the author, so after the rewrite they do not prove by themselves that the rules were committed before the results; the order of the commits in the log is what this file claims.
+
 Goal: decide whether a native `bmcp fetch` is worth building. This file is committed before the converter exists. Amendments are made only in dated commits before the held-out set is scored.
 
 ## Corpus and what is frozen before any converter runs
