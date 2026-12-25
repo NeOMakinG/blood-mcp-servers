@@ -25,15 +25,15 @@ Hardware: AMD Ryzen AI MAX+ 395 (Strix Halo), Linux 7.0, git 2.53.0, Blood 0.0.2
 
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
 |---|---|---|---|
-| Start to first `tools/list`, median (once per session) | 1.2 ms | 340.4 ms | 225.2 ms |
-| Same, via launcher, package cached | n/a | `uvx` 358 ms | `npx` 618 ms |
-| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2115 ms | `npx` 1241 ms |
-| RSS, one session (process tree) | 2.9 MB | 74.0 MB | 148.0 MB |
-| RSS, one session via launcher | n/a | `uvx` 112.1 MB | `npx` 271.8 MB |
-| 10 sessions: RSS / PSS / **USS** (sum) | 30 / 3 / **2.1 MB** | 737 / 549 / **530.8 MB** | 1508 / 1034 / **991.4 MB** |
-| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1685 MB |
-| Install size (runtime not counted) | 1.19 MB | 38.91 MB | 15.94 MB |
-| status / log / unstaged diff / show call, median ms | 1.9 / 1.7 / 1.7 / 1.7 | 2.3 / 3.2 / 1.4 / 3.4 | 3.0 / 2.3 / 5.0 / 3.0 |
+| Start to first `tools/list`, median (once per session) | 1.2 ms | 341.5 ms | 230.3 ms |
+| Same, via launcher, package cached | n/a | `uvx` 359 ms | `npx` 757 ms |
+| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2095 ms | `npx` 1388 ms |
+| RSS, one session (process tree) | 2.8 MB | 74.0 MB | 148.4 MB |
+| RSS, one session via launcher | n/a | `uvx` 112.1 MB | `npx` 271.7 MB |
+| 10 sessions: RSS / PSS / **USS** (sum) | 30 / 4 / **2.1 MB** | 739 / 551 / **530.9 MB** | 1512 / 1034 / **990.3 MB** |
+| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1691 MB |
+| Install size (runtime not counted) | 1.22 MB | 38.91 MB | 15.94 MB |
+| status / log / unstaged diff / show call, median ms | 2.0 / 1.8 / 1.7 / 1.8 | 2.5 / 3.4 / 1.5 / 3.7 | 3.4 / 2.4 / 5.3 / 3.2 |
 
 git process counts (status / log / show) are in `bench/spawns.json` and printed by `bench/render.py`; under `--repository` we additionally run `realpath` and two `find` scans per call (three for a linked worktree).
 
@@ -55,6 +55,6 @@ git process counts (status / log / show) are in `bench/spawns.json` and printed 
 
 ## Fetch server
 Two separate measurements, with their own receipts (not in `bench/receipts.json`, which is the git suite):
-- **Start-up and memory** of `bmcp fetch` against `mcp-server-fetch`, release dry-run artifact, 15 interleaved runs, medians, the child `curl` counted, every call checked to have succeeded: `bench/fetch/perf_server.py`, result and run conditions in `bench/fetch/results/perf-fetch-server.txt` (1.2 ms against 400 ms to `tools/list`; 1.2 MB against 82 MB idle; 4.2 MB against 84 MB sampled peak during one call). One machine, local page, so use the ratios.
+- **Start-up and memory** of `bmcp fetch` against `mcp-server-fetch`, release dry-run artifact, 15 interleaved runs, medians, the child `curl` counted, every call checked to have succeeded: `bench/fetch/perf_server.py`, result and run conditions in `bench/fetch/results/perf-fetch-server.txt` (1.2 ms against 414 ms to `tools/list`; 1.3 MB against 84 MB idle; 5.4 MB against 86 MB sampled peak during one call). One machine, local page, so use the ratios.
 - **Page quality** (what is kept from a real page): frozen manifest and rules written before conversion, two rounds, scores and rules in `docs/research/fetch-benchmark-rules.md`, `bench/fetch/score.py`, results in `bench/fetch/results/`, ordered URL lists with hashes of the originals in `bench/fetch/round2/lists.json` (the pages are other people's content and are not republished). Round 1 was a no-go under its rules and round 2 passed; both are in the README claim, with limits, in `docs/fetch.md`.
 - The filesystem-server decision (not built) has its own receipt: `bench/filesystem/results/rivals-2026-12-25.txt`.

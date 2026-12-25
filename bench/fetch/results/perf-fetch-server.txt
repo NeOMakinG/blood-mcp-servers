@@ -1,10 +1,10 @@
 # bench/fetch/perf_server.py, release dry-run artifact (Linux x86-64, built on ubuntu-22.04), 15 interleaved runs, medians; every fetch call checked to have succeeded. Heavy-job lock held.
-# bmcp sha256 2ff8b1bb257f6947e75014b4540f1c0b1651137f2292e1e0e1831f045b0edb47; bmcp 0.1.0; curl 8.18.0; mcp-server-fetch 2026.12.18
-Fri Dec 25 05:06:32 AM CET 2026
+# bmcp sha256 63bfcdae812995fd27c4a0e2e1a9bb9fd5b7ab66642e01d6696e80aeaaf3c9c6; bmcp 0.1.0; curl 8.18.0; mcp-server-fetch 2026.12.18
+Fri Dec 25 06:50:03 AM CET 2026
                total        used        free      shared  buff/cache   available
-Mem:             122          93           5          11          37          28
-NAME      USED
-/swap.img   8G
-3.47 3.88 4.55 5/2175 3169471
-mcp-server-fetch   start->tools/list   400.0 ms | idle USS   82.0 MB | sampled peak USS during one call (server + children, 2 ms sampler)   84.3 MB | USS after call   84.3 MB | max child processes seen 0
-bmcp fetch         start->tools/list     1.2 ms | idle USS    1.2 MB | sampled peak USS during one call (server + children, 2 ms sampler)    4.2 MB | USS after call    1.4 MB | max child processes seen 1
+Mem:             122          92           5          11          36          29
+NAME      TYPE SIZE USED PRIO
+/swap.img file   8G   8G   -1
+3.47 4.08 4.62 4/2199 1019723
+mcp-server-fetch   start->tools/list   413.8 ms | idle USS   83.7 MB | sampled peak USS during one call (server + children, 2 ms sampler)   86.1 MB | USS after call   86.1 MB | max child processes seen 0
+bmcp fetch         start->tools/list     1.2 ms | idle USS    1.3 MB | sampled peak USS during one call (server + children, 2 ms sampler)    5.4 MB | USS after call    1.4 MB | max child processes seen 1

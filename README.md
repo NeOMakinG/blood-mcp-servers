@@ -22,15 +22,15 @@ In practice: compared with the official `mcp-server-git`, a session starts about
 ## Benchmarks (git, direct launch; full table and caveats in [BENCHMARKS.md](BENCHMARKS.md))
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
 |---|---|---|---|
-| Start to first `tools/list`, median (once per session) | 1.2 ms | 340.4 ms | 225.2 ms |
-| Same, via launcher, package cached | n/a | `uvx` 358 ms | `npx` 618 ms |
-| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2115 ms | `npx` 1241 ms |
-| RSS, one session (process tree) | 2.9 MB | 74.0 MB | 148.0 MB |
-| RSS, one session via launcher | n/a | `uvx` 112.1 MB | `npx` 271.8 MB |
-| 10 sessions: RSS / PSS / **USS** (sum) | 30 / 3 / **2.1 MB** | 737 / 549 / **530.8 MB** | 1508 / 1034 / **991.4 MB** |
-| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1685 MB |
-| Install size (runtime not counted) | 1.19 MB | 38.91 MB | 15.94 MB |
-| status / log / unstaged diff / show call, median ms | 1.9 / 1.7 / 1.7 / 1.7 | 2.3 / 3.2 / 1.4 / 3.4 | 3.0 / 2.3 / 5.0 / 3.0 |
+| Start to first `tools/list`, median (once per session) | 1.2 ms | 341.5 ms | 230.3 ms |
+| Same, via launcher, package cached | n/a | `uvx` 359 ms | `npx` 757 ms |
+| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2095 ms | `npx` 1388 ms |
+| RSS, one session (process tree) | 2.8 MB | 74.0 MB | 148.4 MB |
+| RSS, one session via launcher | n/a | `uvx` 112.1 MB | `npx` 271.7 MB |
+| 10 sessions: RSS / PSS / **USS** (sum) | 30 / 4 / **2.1 MB** | 739 / 551 / **530.9 MB** | 1512 / 1034 / **990.3 MB** |
+| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1691 MB |
+| Install size (runtime not counted) | 1.22 MB | 38.91 MB | 15.94 MB |
+| status / log / unstaged diff / show call, median ms | 2.0 / 1.8 / 1.7 / 1.8 | 2.5 / 3.4 / 1.5 / 3.7 | 3.4 / 2.4 / 5.3 / 3.2 |
 
 Status and unstaged-diff calls are a tie with the official server (`git_diff` was not measured; the Node server's diff is slower; call latency mostly measures git). `log` and `show` were about 2x faster than the official server in this run; the cause is unknown. See BENCHMARKS.md.
 
@@ -38,7 +38,7 @@ Status and unstaged-diff calls are a tie with the official server (`git_diff` wa
 Method, caveats and receipts: [BENCHMARKS.md](BENCHMARKS.md), [bench/receipts.json](bench/receipts.json).
 
 ## Fetch
-`bmcp fetch` has the tool `fetch` (same name and arguments as the official `mcp-server-fetch`, with paging and robots.txt support; the differences are listed in docs/fetch.md). It uses the system `curl` and refuses private, loopback and link-local addresses, re-checks every redirect and pins the checked address. It **keeps more of the page than the official server on 38 test pages** (recall 0.95 against 0.84 over the two benchmark rounds, headings, links, code and tables kept: structure 0.94 against 0.65), and starts in 1.2 ms against 400 ms with about 1.2 MB instead of 82 MB per idle session.
+`bmcp fetch` has the tool `fetch` (same name and arguments as the official `mcp-server-fetch`, with paging and robots.txt support; the differences are listed in docs/fetch.md). It uses the system `curl` and refuses private, loopback and link-local addresses, re-checks every redirect and pins the checked address. It **keeps more of the page than the official server on 38 test pages** (recall 0.95 against 0.84 over the two benchmark rounds, headings, links, code and tables kept: structure 0.94 against 0.65), and starts in 1.2 ms against 414 ms with about 1.3 MB instead of 84 MB per idle session.
 Limits: it runs no JavaScript (some pages that need it are detected by a heuristic and give a message instead of an empty result; others return whatever static text they hold); Chinese and Korean pages were not tested and only one Japanese page was; two pages were much worse than the official server in the benchmark (a German news page, still not fixed, and a GitHub source-file page, fixed afterwards; the claim above uses the scores from before the fix, see docs/fetch.md); output is longer; 38 pages is a small sample. The first benchmark round was a no-go under its rules (size rule 1.28 against 1.25) and is published next to the passing second round: [docs/research/fetch-benchmark-rules.md](docs/research/fetch-benchmark-rules.md). Details, safety design and the list of differences: [docs/fetch.md](docs/fetch.md).
 ```sh
 claude mcp add fetch -- "$PWD/build/bmcp" fetch
