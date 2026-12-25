@@ -18,7 +18,7 @@ def session(argv):
     p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); p.stdin.flush()
     def call(name, **a):
         r = rpc("tools/call", {"name": name, "arguments": a})["result"]
-        assert not r.get("isError"), r["content"][0]["text"]
+        if r.get("isError"): raise SystemExit("tool error: " + r["content"][0]["text"])
         return r["content"][0]["text"]
     return p, call
 tmp = tempfile.mkdtemp(prefix="bmcp-par-")

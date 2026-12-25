@@ -105,7 +105,7 @@ def call(url, args=('--allow-address', '127.0.0.1'), tool_args=None, env=None, p
     s({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'fetch', 'arguments': a}})
     line = p.stdout.readline(); dt = time.time() - t0
     wd.cancel(); p.kill(); p.wait()
-    if not line: return True, 'no answer before the %d s watchdog' % timeout, dt
+    if not line: raise RuntimeError('no answer from the server (crash or hang; watchdog %d s) for %s' % (timeout, url))
     r = json.loads(line)['result']
     return r.get('isError', False), r['content'][0]['text'], dt
 
@@ -148,7 +148,7 @@ check('curl env is scrubbed', 'http_proxy' not in envtxt.lower() and '\nHOME=/no
 ENDLESS_SENT[0] = 0
 e, t, dt = call(B + '/endless', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100, 'start_index': 10485700})
 check('endless body is stopped at the cap (size-limit error on curl 8.4+, marked truncation on older curl) and not read much further', ((e and 'size limit' in t) or (not e and 'download truncated at 10485760 bytes' in t)) and dt < 20 and ENDLESS_SENT[0] < 20 * 1024 * 1024, (t[-200:], dt, ENDLESS_SENT[0]))
-e, t, dt = call(B + '/gzipbomb', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100, 'start_index': 10485700}); check('gzip bomb is cut at the cap', dt < 30 and ('download truncated at 10485760 bytes' in t or e), (t[-200:], dt))
+e, t, dt = call(B + '/gzipbomb', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100, 'start_index': 10485700}); check('gzip bomb is cut at the cap', dt < 30 and ('download truncated at 10485760 bytes' in t or (e and 'size limit' in t)), (t[-200:], dt))
 # 6. content handling
 e, t, _ = call(B + '/js'); check('JavaScript-only page gives a clear message', e and 'JavaScript' in t, t)
 e, t, _ = call(B + '/403'); check('HTTP error status is an error', e and '403' in t, t)
@@ -201,7 +201,7 @@ stub('if [ "$2" = "--version" ]; then echo "curl 8.1.0 (x) libcurl/8.1.0"; exit 
 e, t, _ = call(B + '/page', path=old, args=OPTS); check('failing curl --version is refused', e and 'Cannot tell' in t, t)
 # 9. curl missing
 e, t, _ = call(B + '/page', path='/nonexistent-dir'); check('missing curl gives a clear error', e and 'curl' in t, t)
-e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 2000}); check('timeout_ms enforced', e and dt < 8 and 'Timed out' in t, (t[:100], dt))
+e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 2000}); check('timeout_ms enforced', e and 1.5 < dt < 8 and 'Timed out' in t, (t[:100], dt))
 e, t, _ = call(B + '/page', tool_args={'timeout_ms': 5}); check('timeout_ms out of range rejected', e and 'timeout_ms must be between' in t, t)
 e, t, _ = call('http://10.255.255.1/', args=('--allow-private-ips', '--ignore-robots-txt'), tool_args={'timeout_ms': 1500}); check('--allow-private-ips lifts the policy (connection then fails or times out)', e and 'public internet' not in t, t)
 if SLOW:
