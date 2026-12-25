@@ -1,0 +1,837 @@
+/// HTML to Markdown for `bmcp fetch` (spike). A forgiving tokenizer builds a small tree, boilerplate
+/// is dropped by tag/role/class heuristics, the main-content reg_id is chosen by text density and
+/// the reg_id is written out as Markdown. No JavaScript, no layout: what a plain HTTP fetch sees.
+namespace bmcp
+
+/// Parallel arrays instead of a Vec of structs: node `i` is `tags[i]`, `texts[i]` (text nodes have
+/// tag "#text"), `parents[i]`, `kids[i]`, and the few attributes we use.
+pub struct Doc {
+    pub tags: Vec<str>
+    pub texts: Vec<str>
+    pub parents: Vec<u64>
+    pub kids: Vec<Vec<u64>>
+    pub hrefs: Vec<str>
+    pub srcs: Vec<str>
+    pub alts: Vec<str>
+    pub marks: Vec<str>
+    /// boilerplate flag per node, computed once after parsing
+    pub bl: Vec<bool>
+}
+
+priv fn doc_new() -> Doc {
+    let d = Doc { tags: [], texts: [], parents: [], kids: [], hrefs: [], srcs: [], alts: [], marks: [], bl: [] }
+    doc_add(mut d, "#root", "", 0u64, "", "", "", "")
+    d
+}
+
+priv fn doc_add(mut d: Doc, tag: str, text: str, parent: u64, href: str, src: str, alt: str, mark: str) -> u64 {
+    // node budget: attacker pages cannot grow the tree without bound (later nodes attach to the root-most open parent and are dropped)
+    if d.tags.len() >= 400_000u64 { return 0u64 }
+    let id: u64 = d.tags.len()
+    d.tags.push(tag.clone())
+    d.texts.push(text.clone())
+    d.parents.push(parent)
+    d.kids.push([])
+    d.hrefs.push(href.clone())
+    d.srcs.push(src.clone())
+    d.alts.push(alt.clone())
+    d.marks.push(mark.clone())
+    d.bl.push(false)
+    if id > 0u64 { d.kids[parent].push(id) }
+    id
+}
+
+priv fn is_space(c: u8) -> bool { c == 32u8 || c == 9u8 || c == 10u8 || c == 13u8 || c == 12u8 }
+priv fn is_alpha(c: u8) -> bool { (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) }
+priv fn lower(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        if c >= 65u32 && c <= 90u32 { out.push(std.text.from_scalar(c + 32u32)) } else { out.push(std.text.from_scalar(c)) }
+    }
+    out
+}
+
+priv fn is_void(t: str) -> bool {
+    match t {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr" => true,
+        _ => false,
+    }
+}
+
+/// Elements whose whole subtree is dropped.
+priv fn is_skipped(t: str) -> bool {
+    match t {
+        "script" | "style" | "noscript" | "template" | "svg" | "nav" | "footer" | "aside" | "button" | "select" | "iframe" | "dialog" | "canvas" | "audio" | "video" | "object" | "head" | "menu" | "option" | "label" | "input" | "textarea" => true,
+        _ => false,
+    }
+}
+
+priv fn parse_hex(s: str) -> u64 {
+    let v: u64 = 0u64
+    for ix in 0..s.len() {
+        let c: u8 = s.byte(ix)
+        let d: u64 = if c >= 48u8 && c <= 57u8 { (c - 48u8).to_u64() } else if c >= 97u8 && c <= 102u8 { (c - 87u8).to_u64() } else if c >= 65u8 && c <= 70u8 { (c - 55u8).to_u64() } else { return 0u64 }
+        v = v * 16u64 + d
+        if v > 1114111u64 { return 0u64 }
+    }
+    v
+}
+
+priv fn pop_to(mut stack: Vec<u64>, len: u64) {
+    while stack.len() > len { try { let _ = stack.pop()? } catch { std.NotFound { .. } => break } }
+}
+
+priv fn rtrim(s: str) -> str {
+    let e: u64 = s.len()
+    while e > 0u64 && is_space(s.byte(e - 1u64)) { e = e - 1u64 }
+    s[0u64..e]
+}
+
+priv fn trim_nl(s: str) -> str {
+    let a: u64 = 0u64
+    let e: u64 = s.len()
+    while a < e && (s.byte(a) == 10u8 || s.byte(a) == 13u8) { a = a + 1u64 }
+    while e > a && (s.byte(e - 1u64) == 10u8 || s.byte(e - 1u64) == 13u8) { e = e - 1u64 }
+    s[a..e]
+}
+
+/// Index after the end tag `</name` (case-insensitive, followed by a delimiter) that closes a raw-text element.
+priv fn raw_end(s: str, name: str, from: u64) -> u64 {
+    let n: u64 = s.len()
+    let nl: u64 = name.len()
+    let at: u64 = from
+    while true {
+        let p = match find_from_opt(s, "</", at) { .Some(p) => p, .None => return n }
+        if p + 2u64 + nl <= n && ascii_eq_ci(s, p + 2u64, name) {
+            let after: u64 = p + 2u64 + nl
+            if after >= n || is_space(s.byte(after)) || s.byte(after) == 62u8 || s.byte(after) == 47u8 {
+                return match find_from_opt(s, ">", after) { .Some(q) => q + 1u64, .None => n }
+            }
+        }
+        at = p + 2u64
+    }
+    n
+}
+
+priv fn ascii_eq_ci(s: str, at: u64, name: str) -> bool {
+    for k in 0..name.len() {
+        let c: u8 = s.byte(at + k)
+        let l: u8 = if c >= 65u8 && c <= 90u8 { c + 32u8 } else { c }
+        if l != name.byte(k) { return false }
+    }
+    true
+}
+
+priv fn find_from_opt(s: str, pat: str, from: u64) -> Option<u64> {
+    if from > s.len() { return .None }
+    try { .Some(s.find_from(pat, from)?) } catch { std.NotFound { .. } => .None }
+}
+
+/// Decodes the entity whose `&` is at byte `i`; returns the text and the index after it, or None.
+priv fn entity_at(s: str, i: u64) -> Option<(str, u64)> {
+    let semi: u64 = 0u64
+    let j: u64 = i + 1u64
+    let lim: u64 = if i + 12u64 < s.len() { i + 12u64 } else { s.len() }
+    while j < lim { if s.byte(j) == 59u8 { semi = j; break }; j = j + 1u64 }
+    if semi == 0u64 || semi - i < 2u64 { return .None }
+    let name: str = s[i + 1u64..semi]
+    let out: str = match name {
+        "amp" => "&", "lt" => "<", "gt" => ">", "quot" => "\"", "apos" => "'", "nbsp" => " ",
+        "ndash" => "\u{2013}", "mdash" => "\u{2014}", "hellip" => "\u{2026}", "rsquo" => "\u{2019}", "lsquo" => "\u{2018}",
+        "ldquo" => "\u{201C}", "rdquo" => "\u{201D}", "laquo" => "\u{AB}", "raquo" => "\u{BB}", "copy" => "\u{A9}", "middot" => "\u{B7}",
+        "bull" => "\u{2022}", "times" => "\u{D7}", "rarr" => "\u{2192}", "larr" => "\u{2190}", "reg" => "\u{AE}", "trade" => "\u{2122}",
+        _ => {
+            if name.starts_with("#") && name.len() > 1u64 {
+                let num: str = name[1u64..name.len()]
+                let v: u64 = if num.starts_with("x") || num.starts_with("X") {
+                    parse_hex(num[1u64..num.len()])
+                } else {
+                    try { std.num.parse_u64(num)? } catch { _ => 0u64 }
+                }
+                if v == 0u64 || v > 1114111u64 || (v >= 55296u64 && v <= 57343u64) { return .None }
+                if v == 160u64 { " " } else { std.text.from_scalar(v.to_u32()) }
+            } else { return .None }
+        },
+    }
+    .Some((out, semi + 1u64))
+}
+
+priv fn decode(s: str) -> str {
+    if !s.contains("&") { return s.clone() }
+    let out: str = ""
+    let i: u64 = 0u64
+    let n: u64 = s.len()
+    while i < n {
+        match find_from_opt(s, "&", i) {
+            .None => { out.push(s[i..n]); i = n },
+            .Some(p) => {
+                out.push(s[i..p])
+                match entity_at(s, p) {
+                    .Some(e) => { out.push(e.0); i = e.1 },
+                    .None => { out.push("&"); i = p + 1u64 },
+                }
+            },
+        }
+    }
+    out
+}
+
+/// Implicit end tags for the common cases: opening `new` closes an open element that cannot contain it.
+priv fn closes(open: str, new: str) -> bool {
+    match open {
+        "p" => match new { "p" | "div" | "ul" | "ol" | "table" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "section" | "article" | "li" | "dl" | "hr" | "figure" | "header" | "footer" | "main" | "td" | "th" | "tr" | "tbody" | "thead" | "tfoot" | "dt" | "dd" => true, _ => false },
+        "li" => new == "li",
+        "dt" | "dd" => new == "dt" || new == "dd",
+        "td" | "th" => new == "td" || new == "th" || new == "tr" || new == "tbody" || new == "tfoot" || new == "thead",
+        "tr" => new == "tr" || new == "tbody" || new == "tfoot" || new == "thead",
+        "thead" | "tbody" => new == "tbody" || new == "tfoot",
+        "option" => new == "option",
+        "head" => match new { "title" | "meta" | "link" | "style" | "script" | "base" | "noscript" | "template" => false, _ => true },
+        _ => false,
+    }
+}
+
+priv struct Attrs {
+    pub href: str
+    pub src: str
+    pub alt: str
+    pub mark: str
+}
+
+/// Parses tag attributes from `s[i..end)`; keeps href/src/alt and a lowercase "mark" of class, id and role.
+priv fn parse_attrs(s: str, from: u64, end: u64) -> Attrs {
+    let a = Attrs { href: "", src: "", alt: "", mark: "" }
+    let i: u64 = from
+    while i < end {
+        while i < end && (is_space(s.byte(i)) || s.byte(i) == 47u8) { i = i + 1u64 }
+        if i >= end { break }
+        let ns: u64 = i
+        while i < end && !is_space(s.byte(i)) && s.byte(i) != 61u8 && s.byte(i) != 47u8 { i = i + 1u64 }
+        let name: str = lower(s[ns..i])
+        while i < end && is_space(s.byte(i)) { i = i + 1u64 }
+        let val: str = ""
+        if i < end && s.byte(i) == 61u8 {
+            i = i + 1u64
+            while i < end && is_space(s.byte(i)) { i = i + 1u64 }
+            if i < end && (s.byte(i) == 34u8 || s.byte(i) == 39u8) {
+                let q: u8 = s.byte(i)
+                let vs: u64 = i + 1u64
+                i = vs
+                while i < end && s.byte(i) != q { i = i + 1u64 }
+                val = s[vs..i].clone()
+                if i < end { i = i + 1u64 }
+            } else {
+                let vs: u64 = i
+                while i < end && !is_space(s.byte(i)) { i = i + 1u64 }
+                val = s[vs..i].clone()
+            }
+        }
+        match name {
+            "href" => a.href = decode(val),
+            "src" => a.src = decode(val),
+            "alt" => a.alt = decode(val),
+            "class" => { a.mark.push(" "); a.mark.push(lower(val).replace(" ", "  ")) },
+            "id" => { a.mark.push(" id_"); a.mark.push(lower(val).replace(" ", "_")) },
+            "role" => { a.mark.push(" role_"); a.mark.push(lower(val)) },
+            "hidden" => a.mark.push(" hiddenattr"),
+            "aria-hidden" => { if lower(val) == "true" { a.mark.push(" hiddenattr") } },
+            _ => (),
+        }
+    }
+    a
+}
+
+/// Builds the tree. Unknown or stray end tags are ignored; unclosed elements end with the input.
+pub fn parse_html(s: str) -> Doc {
+    let d = doc_new()
+    let stack: Vec<u64> = [0u64]
+    let n: u64 = s.len()
+    let i: u64 = 0u64
+    while i < n {
+        if s.byte(i) == 60u8 && i + 1u64 < n {
+            let c1: u8 = s.byte(i + 1u64)
+            if c1 == 33u8 {
+                // comment or doctype
+                if i + 4u64 <= n && s.byte(i + 2u64) == 45u8 && s.byte(i + 3u64) == 45u8 {
+                    i = if i + 4u64 < n && s.byte(i + 4u64) == 62u8 { i + 5u64 } else if i + 5u64 < n && s.byte(i + 4u64) == 45u8 && s.byte(i + 5u64) == 62u8 { i + 6u64 } else { match find_from_opt(s, "-->", i + 4u64) { .Some(p) => p + 3u64, .None => n } }
+                } else {
+                    i = match find_from_opt(s, ">", i) { .Some(p) => p + 1u64, .None => n }
+                }
+                continue
+            }
+            if c1 == 63u8 {
+                i = match find_from_opt(s, ">", i) { .Some(p) => p + 1u64, .None => n }
+                continue
+            }
+            if c1 == 47u8 {
+                // end tag
+                let e: u64 = match find_from_opt(s, ">", i) { .Some(p) => p, .None => n }
+                let ns: u64 = i + 2u64
+                let k: u64 = ns
+                while k < e && !is_space(s.byte(k)) { k = k + 1u64 }
+                let name: str = lower(s[ns..k])
+                let j: u64 = stack.len()
+                while j > 1u64 {
+                    if d.tags[stack[j - 1u64]] == name {
+                        pop_to(mut stack, j - 1u64)
+                        break
+                    }
+                    j = j - 1u64
+                }
+                i = if e < n { e + 1u64 } else { n }
+                continue
+            }
+            if is_alpha(c1) {
+                // start tag: find its end, honouring quotes
+                let k: u64 = i + 1u64
+                while k < n && !is_space(s.byte(k)) && s.byte(k) != 62u8 && s.byte(k) != 47u8 { k = k + 1u64 }
+                let name: str = lower(s[i + 1u64..k])
+                let e: u64 = k
+                let quote: u8 = 0u8
+                while e < n {
+                    let ch: u8 = s.byte(e)
+                    if quote != 0u8 { if ch == quote { quote = 0u8 } }
+                    else if (ch == 34u8 || ch == 39u8) && e > k && s.byte(e - 1u64) == 61u8 { quote = ch }
+                    else if ch == 62u8 { break }
+                    e = e + 1u64
+                }
+                let attrs = parse_attrs(s, k, e)
+                let selfclose: bool = e > k && s.byte(e - 1u64) == 47u8 && (e == k + 1u64 || is_space(s.byte(e - 2u64)) || s.byte(e - 2u64) == 34u8 || s.byte(e - 2u64) == 39u8)
+                let after: u64 = if e < n { e + 1u64 } else { n }
+                if name == "script" || name == "style" || name == "textarea" || name == "title" {
+                    i = raw_end(s, name, after)
+                    continue
+                }
+                // implicit closes
+                while stack.len() > 1u64 && closes(d.tags[stack[stack.len() - 1u64]], name) { pop_to(mut stack, stack.len() - 1u64) }
+                let parent: u64 = stack[stack.len() - 1u64]
+                let id: u64 = doc_add(mut d, name, "", parent, attrs.href, attrs.src, attrs.alt, attrs.mark)
+                if !is_void(name) && !selfclose && stack.len() < 200u64 { stack.push(id) }
+                i = after
+                continue
+            }
+        }
+        // text up to the next '<' that starts a tag-ish thing
+        let k: u64 = i + 1u64
+        while k < n && s.byte(k) != 60u8 { k = k + 1u64 }
+        let seg: str = s[i..k].clone()
+        if !seg.trim().is_empty() { while stack.len() > 1u64 && d.tags[stack[stack.len() - 1u64]] == "head" { pop_to(mut stack, stack.len() - 1u64) } }
+        let parent: u64 = stack[stack.len() - 1u64]
+        let lastk: u64 = if d.kids[parent].len() > 0u64 { d.kids[parent][d.kids[parent].len() - 1u64] } else { 0u64 }
+        if lastk > 0u64 && d.tags[lastk] == "#text" { d.texts[lastk].push(decode(seg)) } else {
+            let _ = doc_add(mut d, "#text", decode(seg), parent, "", "", "", "")
+        }
+        i = k
+    }
+    finish_boiler(mut d)
+    d
+}
+
+// ---- boilerplate and region selection ----
+
+priv fn finish_boiler(mut d: Doc) {
+    let n: u64 = d.tags.len()
+    let i: u64 = 1u64
+    let inm: Vec<bool> = []
+    inm.push(false)
+    while i < n {
+        let pm: bool = inm[d.parents[i]]
+        inm.push(pm || d.tags[i] == "main" || d.tags[i] == "article" || d.marks[i].contains("role_main"))
+        d.bl[i] = compute_boiler(d, i, pm)
+        // accordion headings: <h3><button>Question</button></h3>
+        if d.tags[i] == "button" {
+            let pt: str = d.tags[d.parents[i]].clone()
+            if pt == "h1" || pt == "h2" || pt == "h3" || pt == "h4" || pt == "h5" || pt == "h6" { d.bl[i] = false }
+        }
+        i = i + 1u64
+    }
+    // class/id-flagged wrappers that hold the page title (an h1) are content, not furniture
+    let heads: Vec<u64> = []
+    let tl: Vec<u64> = []
+    for i in 0..n { heads.push(0u64); tl.push(if d.tags[i] == "#text" { d.texts[i].trim().len() } else { 0u64 }) }
+    let r: u64 = n
+    while r > 1u64 {
+        r = r - 1u64
+        let t: str = d.tags[r].clone()
+        if t == "h1" || t == "pre" { heads[r] = heads[r] + 3u64 }
+        let pa: u64 = d.parents[r]
+        if pa > 0u64 { heads[pa] = heads[pa] + heads[r] }
+        tl[pa] = tl[pa] + tl[r]
+    }
+    let q: u64 = 1u64
+    while q < n {
+        if d.bl[q] && !is_skipped(d.tags[q]) && !d.marks[q].contains("hiddenattr") && (heads[q] >= 3u64 || tl[q] * 2u64 >= tl[0]) { d.bl[q] = false }
+        q = q + 1u64
+    }
+    // a node holding the page's <main>, <article> or role=main is never boilerplate
+    let guarded: u64 = 0u64
+    let j: u64 = 1u64
+    while j < n && guarded < 64u64 {
+        if d.tags[j] == "main" || d.tags[j] == "article" || d.marks[j].contains("role_main") {
+            guarded = guarded + 1u64
+            let hidden: bool = false
+            let c0: u64 = j
+            while c0 > 0u64 { if is_skipped(d.tags[c0]) || d.marks[c0].contains("hiddenattr") { hidden = true }; c0 = d.parents[c0] }
+            if hidden { j = j + 1u64; continue }
+            let cur: u64 = j
+            while cur > 0u64 { d.bl[cur] = false; cur = d.parents[cur] }
+        }
+        j = j + 1u64
+    }
+}
+
+/// Fallback: only tag-based and hidden-attribute boilerplate, no class/id heuristics.
+priv fn strict_boiler(mut d: Doc) {
+    let n: u64 = d.tags.len()
+    let i: u64 = 1u64
+    while i < n { d.bl[i] = is_skipped(d.tags[i]) || d.marks[i].contains("hiddenattr"); i = i + 1u64 }
+}
+
+priv fn has_word(mark: str, words: Vec<str>) -> bool {
+    // class/id tokens: split on space, '-' and '_' so "main-nav" matches "nav" but "navigation-bar" does not match "nav"
+    for whole in mark.split(" ") {
+        if whole.is_empty() { continue }
+        // layout modifiers such as "no-sidebar" or "has-sidebar" say the thing is absent or merely present on the page
+        if whole.starts_with("id_") {
+            let v: str = whole[3u64..whole.len()].clone()
+            for w in words { if v == w { return true } }
+            continue
+        }
+        if whole.starts_with("no-") || whole.starts_with("has-") || whole.starts_with("with-") || whole.starts_with("without-") || whole.starts_with("is-") || whole.contains("-with-") || whole.contains("-without-") || whole.contains("-no-") || whole.contains("-has-") { continue }
+        for t in whole.replace("-", " ").replace("_", " ").replace(":", " ").replace(".", " ").split(" ") {
+            if t.is_empty() { continue }
+            for w in words { if t == w { return true } }
+        }
+    }
+    false
+}
+
+priv fn is_boiler(d: Doc, id: u64) -> bool { d.bl[id] }
+
+priv fn compute_boiler(d: Doc, id: u64, in_main: bool) -> bool {
+    let t: str = d.tags[id].clone()
+    if is_skipped(t) { return true }
+    let m: str = d.marks[id].clone()
+    if m.is_empty() { return false }
+    if m.contains("hiddenattr") { return true }
+    if t == "html" || t == "body" || t == "main" || t == "article" { return false }
+    // inside the author's own <main>/<article> only unmistakable furniture counts ("menu" may be a restaurant menu)
+    if in_main { return has_word(m, ["related", "cookie", "cookies", "advert", "ads", "social", "share", "sharing", "popup", "modal", "newsletter", "subscribe", "breadcrumb", "breadcrumbs", "toc", "editsection", "pagination", "printfooter", "noprint"]) }
+    has_word(m, ["nav", "navbar", "navigation", "menu", "footer", "sidebar", "cookie", "cookies", "banner", "breadcrumb", "breadcrumbs", "advert", "ads", "social", "share", "sharing", "popup", "modal", "toc", "related", "newsletter", "subscribe", "skip", "toolbar", "masthead", "contentinfo", "complementary", "pagination", "metadata", "noprint", "editsection", "catlinks", "printfooter", "sitenotice"])
+}
+
+/// Visible text length and link text length of a subtree (boilerplate excluded).
+priv fn measure(d: Doc, id: u64, mut text: Vec<u64>, mut link: Vec<u64>, in_link: bool) {
+    let t: str = d.tags[id].clone()
+    if t == "#text" {
+        let l: u64 = d.texts[id].trim().len()
+        text[id] = l
+        if in_link { link[id] = l }
+        return
+    }
+    if id > 0u64 && is_boiler(d, id) { return }
+    let sum: u64 = 0u64
+    let ls: u64 = 0u64
+    let child_in_link: bool = in_link || t == "a"
+    for k in d.kids[id].clone() {
+        measure(d, k, mut text, mut link, child_in_link)
+        sum = sum + text[k]
+        ls = ls + link[k]
+    }
+    text[id] = sum
+    link[id] = ls
+}
+
+priv fn is_container(t: str) -> bool {
+    match t { "div" | "section" | "article" | "main" | "body" | "center" | "td" | "span" => true, _ => false }
+}
+
+priv fn find_tag(d: Doc, tag: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i: u64 = 1u64
+    while i < d.tags.len() {
+        if d.tags[i] == tag || (tag == "main" && d.marks[i].contains("role_main")) { out.push(i) }
+        i = i + 1u64
+    }
+    out
+}
+
+/// Chooses the node whose subtree is written out.
+priv fn pick_region(d: Doc, text: Vec<u64>, link: Vec<u64>) -> u64 {
+    let body: u64 = 0u64
+    let bs = find_tag(d, "body")
+    if bs.len() > 0u64 { body = bs[0u64] }
+    // an explicit <main>
+    let ms = find_tag(d, "main")
+    if ms.len() > 0u64 {
+        let best: u64 = ms[0u64]
+        for m in ms { if text[m] > text[best] { best = m } }
+        if text[best] * 5u64 >= text[body] { return best }
+    }
+    // the biggest <article> if it carries most of the text
+    let arts = find_tag(d, "article")
+    if arts.len() > 0u64 {
+        let best: u64 = arts[0u64]
+        for a in arts { if text[a] > text[best] { best = a } }
+        if text[best] * 2u64 >= text[body] && (arts.len() == 1u64 || text[best] * 10u64 >= text[body] * 9u64) { return best }
+        // a page of many article cards: keep the body
+    }
+    // otherwise descend from the body while one child holds most of the non-link text
+    let cur: u64 = body
+    while true {
+        let best: u64 = 0u64
+        let bs2: u64 = 0u64
+        for k in d.kids[cur].clone() {
+            if !is_container(d.tags[k]) { continue }
+            let sc: u64 = if text[k] > link[k] { text[k] - link[k] } else { 0u64 }
+            if sc > bs2 { bs2 = sc; best = k }
+        }
+        let has_h1: bool = false
+        for k in d.kids[cur].clone() { if d.tags[k] == "h1" && !is_boiler(d, k) { has_h1 = true } }
+        if has_h1 { break }
+        let direct: bool = false
+        for k in d.kids[cur].clone() {
+            match d.tags[k].clone() {
+                "p" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "ul" | "ol" | "table" | "blockquote" => { if !is_boiler(d, k) && text[k] > 0u64 { direct = true } },
+                _ => (),
+            }
+        }
+        if direct { break }
+        let own: u64 = if text[cur] > link[cur] { text[cur] - link[cur] } else { 0u64 }
+        if best == 0u64 || bs2 * 10u64 < own * 7u64 || text[best] * 10u64 < text[cur] * 9u64 { break }
+        cur = best
+    }
+    cur
+}
+
+// ---- Markdown writer ----
+
+priv struct W {
+    pub out: str
+    pub list_depth: u64
+}
+
+priv fn squeeze(s: str) -> str {
+    // collapse whitespace runs to one space (text inside inline context)
+    let out: str = ""
+    let prev_space: bool = false
+    for c in s.chars() {
+        if c < 32u32 && c != 9u32 && c != 10u32 && c != 13u32 && c != 12u32 { continue }
+        let sp: bool = c == 32u32 || c == 9u32 || c == 10u32 || c == 13u32 || c == 12u32 || c == 160u32
+        if sp { if !prev_space { out.push(" ") }; prev_space = true } else { out.push(std.text.from_scalar(c)); prev_space = false }
+    }
+    out
+}
+
+priv fn esc(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        if c == 42u32 || c == 95u32 || c == 96u32 || c == 91u32 || c == 93u32 || c == 92u32 || c == 60u32 || c == 62u32 || c == 124u32 { out.push("\\") }
+        out.push(std.text.from_scalar(c))
+    }
+    out
+}
+
+/// Inline text of a subtree (no block structure); used for headings, links, table cells, list items' first line.
+priv fn inline(d: Doc, id: u64, base_in_pre: bool) -> str {
+    let t: str = d.tags[id].clone()
+    if t == "#text" { return if base_in_pre { d.texts[id].clone() } else { esc(squeeze(d.texts[id])) } }
+    if id > 0u64 && is_boiler(d, id) { return "" }
+    if t == "code" || t == "kbd" || t == "samp" {
+        let x: str = squeeze(raw_text(d, id)).trim()
+        return code_span(x)
+    }
+    let inner: str = ""
+    for k in d.kids[id].clone() { inner.push(inline(d, k, base_in_pre)) }
+    match t {
+        "br" => "\n",
+        "strong" | "b" => { let x = inner.trim(); if x.is_empty() { inner } else { "${lead(inner)}**${x}**${trail(inner)}" } },
+        "em" | "i" => { let x = inner.trim(); if x.is_empty() { inner } else { "${lead(inner)}*${x}*${trail(inner)}" } },
+        "a" => {
+            let href: str = d.hrefs[id].trim()
+            let x: str = inner.trim()
+            if href.is_empty() || href.starts_with("#") || href.starts_with("javascript:") || x.is_empty() { inner } else { "[${x}](${href.replace(")", "%29").replace(" ", "%20")})" }
+        },
+        "img" => {
+            let alt: str = d.alts[id].trim()
+            if alt.is_empty() { "" } else { "![${alt}](${d.srcs[id].replace(")", "%29").replace(" ", "%20")})" }
+        },
+        "sup" | "sub" | "span" | "u" | "small" | "mark" | "abbr" | "time" | "cite" | "q" | "font" | "bdi" | "s" | "del" | "ins" | "wbr" | "tt" | "var" => inner,
+        _ => " ${inner} ",
+    }
+}
+
+/// Code span with a backtick run longer than any inside the text.
+priv fn code_span(x: str) -> str {
+    if x.is_empty() { return "" }
+    let longest: u64 = 0u64
+    let run: u64 = 0u64
+    let bi: u64 = 0u64
+    while bi < x.len() { let b: u8 = x.byte(bi); bi = bi + 1u64; if b == 96u8 { run = run + 1u64; if run > longest { longest = run } } else { run = 0u64 } }
+    let fence: str = ""
+    for _ in 0..(longest + 1u64) { fence.push("`") }
+    if longest == 0u64 { "`${x}`" } else { "${fence} ${x} ${fence}" }
+}
+
+priv fn lead(s: str) -> str { if s.len() > 0u64 && is_space(s.byte(0u64)) { " " } else { "" } }
+priv fn trail(s: str) -> str { if s.len() > 0u64 && is_space(s.byte(s.len() - 1u64)) { " " } else { "" } }
+
+priv fn raw_text(d: Doc, id: u64) -> str {
+    if d.tags[id] == "#text" { return d.texts[id].clone() }
+    if d.tags[id] == "br" { return "\n" }
+    if id > 0u64 && is_boiler(d, id) { return "" }
+    let out: str = ""
+    for k in d.kids[id].clone() { out.push(raw_text(d, k)) }
+    // one <div>/<p>/<li>/<tr> per code line (Expressive Code and similar) carries no newline of its own
+    if (d.tags[id] == "div" || d.tags[id] == "p" || d.tags[id] == "li" || d.tags[id] == "tr") && !out.is_empty() && !out.ends_with("\n") { out.push("\n") }
+    out
+}
+
+priv fn is_block(t: str) -> bool {
+    match t {
+        "p" | "div" | "section" | "article" | "main" | "ul" | "ol" | "li" | "table" | "pre" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "hr" | "dl" | "dt" | "dd" | "figure" | "figcaption" | "header" | "details" | "summary" | "address" | "form" | "body" | "html" | "tr" | "thead" | "tbody" | "tfoot" | "caption" => true,
+        _ => false,
+    }
+}
+
+priv fn block_gap(mut w: W) {
+    if w.out.is_empty() { return }
+    if !w.out.ends_with("\n\n") { if w.out.ends_with("\n") { w.out.push("\n") } else { w.out.push("\n\n") } }
+}
+
+priv fn has_block_child(d: Doc, id: u64) -> bool { has_block_desc(d, id, 0u64) }
+
+/// A block element below `id`, looking through unknown (custom) wrappers but not through inline markup.
+priv fn has_block_desc(d: Doc, id: u64, depth: u64) -> bool {
+    if depth > 24u64 { return false }
+    for k in d.kids[id].clone() {
+        if is_boiler(d, k) || d.tags[k] == "#text" { continue }
+        if is_block(d.tags[k]) { return true }
+        if !is_inline_tag(d.tags[k]) && has_block_desc(d, k, depth + 1u64) { return true }
+    }
+    false
+}
+
+priv fn is_inline_tag(t: str) -> bool {
+    match t {
+        "a" | "span" | "b" | "strong" | "i" | "em" | "code" | "kbd" | "samp" | "small" | "sub" | "sup" | "u" | "s" | "del" | "ins" | "mark" | "abbr" | "cite" | "q" | "time" | "br" | "img" | "font" | "bdi" | "wbr" | "tt" | "var" => true,
+        _ => false,
+    }
+}
+
+priv fn emit_children(d: Doc, id: u64, mut w: W, prefix: str) {
+    // group consecutive inline children into paragraphs
+    let run: str = ""
+    for k in d.kids[id].clone() {
+        let t: str = d.tags[k].clone()
+        if t == "#text" || (is_inline_tag(t) && !is_boiler(d, k)) {
+            run.push(inline(d, k, false))
+        } else {
+            flush_run(mut w, mut run, prefix)
+            emit(d, k, mut w, prefix)
+        }
+    }
+    flush_run(mut w, mut run, prefix)
+}
+
+priv fn flush_run(mut w: W, mut run: str, prefix: str) {
+    let x: str = run.trim()
+    if !x.is_empty() {
+        block_gap(mut w)
+        w.out.push(prefix)
+        w.out.push(x)
+        w.out.push("\n\n")
+    }
+    run.clear()
+}
+
+priv fn emit(d: Doc, id: u64, mut w: W, prefix: str) {
+    if w.out.len() > 8_388_608u64 { return }
+    let t: str = d.tags[id].clone()
+    if t == "#text" { let x = squeeze(d.texts[id]).trim(); if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(esc(x)); w.out.push("\n\n") }; return }
+    if id > 0u64 && is_boiler(d, id) { return }
+    match t {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            let lvl: u64 = d.tags[id].byte(1u64).to_u64() - 48u64
+            let x: str = squeeze(inline(d, id, false)).trim()
+            if !x.is_empty() {
+                block_gap(mut w)
+                w.out.push(prefix)
+                for _ in 0..lvl { w.out.push("#") }
+                w.out.push(" ")
+                w.out.push(x)
+                w.out.push("\n\n")
+            }
+        },
+        "p" | "figcaption" | "summary" | "dt" | "address" => {
+            if has_block_child(d, id) { emit_children(d, id, mut w, prefix) } else {
+                let x: str = squeeze(inline(d, id, false)).trim()
+                if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(x); w.out.push("\n\n") }
+            }
+        },
+        "pre" => {
+            let code: str = raw_text(d, id)
+            let lines: Vec<str> = code.split("\n")
+            let body: str = ""
+            let first: bool = true
+            for l in lines { if !first { body.push("\n") }; body.push(rtrim(l)); first = false }
+            let b: str = trim_nl(body)
+            if !b.is_empty() {
+                block_gap(mut w)
+                let fence: str = if b.contains("```") { "~~~~~~" } else { "```" }
+                w.out.push(prefix); w.out.push(fence); w.out.push("\n")
+                for l in b.split("\n") { w.out.push(prefix); w.out.push(l); w.out.push("\n") }
+                w.out.push(prefix); w.out.push(fence); w.out.push("\n\n")
+            }
+        },
+        "blockquote" => {
+            if w.list_depth >= 6u64 { emit_children(d, id, mut w, prefix); return }
+            let sub = W { out: "", list_depth: w.list_depth + 1u64 }
+            emit_children(d, id, mut sub, "")
+            let x: str = sub.out.trim()
+            if !x.is_empty() {
+                block_gap(mut w)
+                for l in x.split("\n") { w.out.push(prefix); w.out.push("> "); w.out.push(l); w.out.push("\n") }
+                w.out.push("\n")
+            }
+        },
+        "ul" | "ol" => {
+            block_gap(mut w)
+            let n: u64 = 0u64
+            for k in d.kids[id].clone() {
+                if d.tags[k] != "li" { if d.tags[k] != "#text" && !is_boiler(d, k) { emit(d, k, mut w, prefix) }; continue }
+                if is_boiler(d, k) { continue }
+                n = n + 1u64
+                let marker: str = if t == "ol" { "${n}. " } else { "- " }
+                if w.list_depth >= 6u64 { emit_children(d, k, mut w, prefix); continue }
+                let sub = W { out: "", list_depth: w.list_depth + 1u64 }
+                emit_children(d, k, mut sub, "")
+                let x: str = sub.out.trim()
+                if x.is_empty() { continue }
+                let first: bool = true
+                let pad: str = ""
+                for _ in 0..marker.len() { pad.push(" ") }
+                for l in x.split("\n") {
+                    w.out.push(prefix)
+                    if first { w.out.push(marker) } else if !l.is_empty() { w.out.push(pad) }
+                    w.out.push(l); w.out.push("\n"); first = false
+                }
+            }
+            w.out.push("\n")
+        },
+        "table" => emit_table(d, id, mut w, prefix),
+        "hr" => { block_gap(mut w); w.out.push(prefix); w.out.push("---\n\n") },
+        "br" => (),
+        "dd" => emit_children(d, id, mut w, prefix),
+        "img" => { let x = inline(d, id, false); if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(x); w.out.push("\n\n") } },
+        _ => {
+            if is_block(t) || has_block_child(d, id) { emit_children(d, id, mut w, prefix) } else {
+                let x: str = squeeze(inline(d, id, false)).trim()
+                if !x.is_empty() { block_gap(mut w); w.out.push(prefix); w.out.push(x); w.out.push("\n\n") }
+            }
+        },
+    }
+}
+
+priv fn collect_rows(d: Doc, id: u64, mut rows: Vec<u64>) {
+    for k in d.kids[id].clone() {
+        match d.tags[k].clone() {
+            "tr" => rows.push(k),
+            "thead" | "tbody" | "tfoot" => collect_rows(d, k, mut rows),
+            _ => (),
+        }
+    }
+}
+
+priv fn has_complex(d: Doc, id: u64, depth: u64) -> bool {
+    if depth > 8u64 { return false }
+    for k in d.kids[id].clone() {
+        match d.tags[k].clone() {
+            "pre" | "ul" | "ol" | "table" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => { if !is_boiler(d, k) { return true } },
+            _ => { if has_complex(d, k, depth + 1u64) { return true } },
+        }
+    }
+    false
+}
+
+priv fn emit_table(d: Doc, id: u64, mut w: W, prefix: str) {
+    let rows: Vec<u64> = []
+    collect_rows(d, id, mut rows)
+    if rows.is_empty() { emit_children(d, id, mut w, prefix); return }
+    // layout tables and code tables (block content inside cells) are written as blocks, not as a grid
+    for r in rows.clone() {
+        for c in d.kids[r].clone() {
+            if (d.tags[c] == "td" || d.tags[c] == "th") && !is_boiler(d, c) && has_complex(d, c, 0u64) {
+                for r2 in rows.clone() {
+                    if is_boiler(d, r2) { continue }
+                    for c2 in d.kids[r2].clone() { if (d.tags[c2] == "td" || d.tags[c2] == "th") && !is_boiler(d, c2) { emit_children(d, c2, mut w, prefix) } }
+                }
+                return
+            }
+        }
+    }
+    let cells: Vec<Vec<str>> = []
+    let width: u64 = 0u64
+    let budget: u64 = 20000u64
+    for r in rows {
+        if budget == 0u64 { break }
+        if is_boiler(d, r) { continue }
+        let cs: Vec<str> = []
+        for c in d.kids[r].clone() {
+            if cs.len() >= 32u64 || budget <= cs.len() { break }
+            if (d.tags[c] == "td" || d.tags[c] == "th") && !is_boiler(d, c) {
+                cs.push(squeeze(inline(d, c, false)).trim().replace("\n", " ").replace("|", "\\|"))
+            }
+        }
+        while cs.len() > 32u64 { try { let _ = cs.pop()? } catch { std.NotFound { .. } => break } }
+        budget = if budget > cs.len() { budget - cs.len() } else { 0u64 }
+        if cs.len() > width { width = cs.len() }
+        if !cs.is_empty() { cells.push(cs) }
+    }
+    if cells.is_empty() || width == 0u64 { return }
+    block_gap(mut w)
+    let hdr: bool = true
+    let ri: u64 = 0u64
+    for cs in cells {
+        w.out.push(prefix); w.out.push("|")
+        for j in 0..width { w.out.push(" "); w.out.push(if j < cs.len() { cs[j].clone() } else { "" }); w.out.push(" |") }
+        w.out.push("\n")
+        if ri == 0u64 {
+            w.out.push(prefix); w.out.push("|")
+            for _ in 0..width { w.out.push(" --- |") }
+            w.out.push("\n")
+        }
+        ri = ri + 1u64
+    }
+    w.out.push("\n")
+}
+
+/// Main entry: HTML text to Markdown.
+pub fn html_to_markdown(html: str) -> str {
+    let d = parse_html(html)
+    let n: u64 = d.tags.len()
+    let text: Vec<u64> = []
+    let link: Vec<u64> = []
+    for _ in 0..n { text.push(0u64); link.push(0u64) }
+    measure(d, 0u64, mut text, mut link, false)
+    let reg_id: u64 = pick_region(d, text, link)
+    let w = W { out: "", list_depth: 0u64 }
+    // the page title is the first <h1> outside the reg_id only when the reg_id has none: skip (kept simple)
+    emit(d, reg_id, mut w, "")
+    if w.out.trim().len() < 40u64 && html.len() > 200u64 {
+        // class/id heuristics removed (nearly) everything: retry with tag-based rules only
+        strict_boiler(mut d)
+        for i in 0..n { text[i] = 0u64; link[i] = 0u64 }
+        measure(d, 0u64, mut text, mut link, false)
+        let reg2: u64 = pick_region(d, text, link)
+        let w2 = W { out: "", list_depth: 0u64 }
+        emit(d, reg2, mut w2, "")
+        if w2.out.trim().len() > w.out.trim().len() { w = w2 }
+    }
+    let res: str = w.out.trim()
+    if res.len() > 8_388_608u64 {
+        let cut: u64 = res.floor_char_boundary(8_388_608u64)
+        return "${res[0u64..cut]}\n\n[output truncated]\n"
+    }
+    "${res}\n"
+}

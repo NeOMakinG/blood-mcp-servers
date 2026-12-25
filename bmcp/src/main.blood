@@ -13,6 +13,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys
     match args[0u64].clone() {
         "--version" | "-V" => { std.sys.Stdio.eprintln("bmcp ${VERSION}"); 0 },
         "git" => run_git_server(args),
+        "html2md" => run_html2md(),
         _ => { std.sys.Stdio.eprintln(usage()); 2 },
     }
 }
@@ -53,4 +54,18 @@ priv fn run_git_server(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Env,
         mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bmcp: $message"); 1 }
         mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bmcp: $message"); 1 }
     }
+}
+
+/// Spike: `bmcp html2md < page.html` writes Markdown to stdout (used by the fetch quality benchmark).
+priv fn run_html2md() -> u8 needs { std.sys.Stdio } {
+    let b = std.bytes.Bytes.new()
+    try {
+        while std.sys.Stdio.read_in(mut b)? > 0u64 { if b.len() > 16_777_216u64 { break } }
+        let all = std.bytes.Bytes.into_vec(move b)
+        if all.len() > 16_777_216u64 { all = all.slice(0u64, 16_777_216u64) }
+        let html: str = std.sys.decode_utf8_lossy(all)
+        let md: str = html_to_markdown(html)
+        std.sys.Stdio.write_out(std.bytes.of_str(md))?
+        0
+    } catch { std.sys.IoError { .. } => 1 }
 }

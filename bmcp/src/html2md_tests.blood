@@ -1,0 +1,134 @@
+namespace bmcp
+
+test "html_to_markdown writes headings, emphasis, links, lists, code and tables" {
+    let md = html_to_markdown("<html><body><nav><a href=\"/x\">Home</a></nav><main><h1>Hello &amp; welcome</h1><p>Some <b>bold</b> and <a href=\"https://e.com/a\">link</a>.</p><ul><li>one</li><li>two</li></ul><pre>code\n  here</pre><table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></main><footer>foot</footer></body></html>")
+    assert md.contains("# Hello & welcome")
+    assert md.contains("Some **bold** and [link](https://e.com/a).")
+    assert md.contains("- one\n- two")
+    assert md.contains("```\ncode\n  here\n```")
+    assert md.contains("| a | b |\n| --- | --- |\n| 1 | 2 |")
+    assert !md.contains("Home")
+    assert !md.contains("foot")
+}
+
+test "html_to_markdown drops scripts, styles and hidden elements" {
+    let md = html_to_markdown("<body><script>alert(1)</script><style>p{}</style><div hidden>secret</div><p>visible</p></body>")
+    assert md.contains("visible")
+    assert !md.contains("alert")
+    assert !md.contains("secret")
+}
+
+test "html_to_markdown survives broken and hostile input" {
+    let md = html_to_markdown("<p>a<b>b<i>c</p><li>d<td>e</table></div><a href=\"x<p>y&#x110000;&#xD800;&bogus;")
+    assert md.len() > 0u64
+    let empty = html_to_markdown("")
+    assert empty.len() <= 1u64
+}
+
+test "html_to_markdown does not trap on multibyte text after an unmatched end-tag opener" {
+    let md = html_to_markdown("<title></abcd\u{e9}</title><p>ok")
+    assert md.contains("ok")
+    let md2 = html_to_markdown("<style></\u{e9}\u{e9}\u{e9}</style><p>fine")
+    assert md2.contains("fine")
+}
+
+test "html_to_markdown keeps pages whose wrappers merely mention sidebar or form" {
+    assert html_to_markdown("<div class=\"page no-sidebar\"><p>Main content here</p></div>").contains("Main content here")
+    assert html_to_markdown("<body><form action=x><h1>T</h1><p>Main content here</p></form></body>").contains("Main content here")
+    assert html_to_markdown("<!doctype html><head><title>x</title><p>Hello world").contains("Hello world")
+}
+
+test "html_to_markdown bounds nesting depth of quotes and lists" {
+    let deep: str = ""
+    for _ in 0..150 { deep.push("<blockquote>") }
+    deep.push("<p>x</p>")
+    let md = html_to_markdown("<main>${deep}</main>")
+    assert md.contains("x")
+    assert md.len() < 2000u64
+}
+
+test "html_to_markdown keeps sections whose id merely contains a boilerplate word" {
+    let md = html_to_markdown("<div role=\"main\"><section id=\"core-metadata\"><h1>Core metadata</h1><p>Text of the page body.</p></section></div>")
+    assert md.contains("Core metadata")
+    assert md.contains("Text of the page body.")
+    assert html_to_markdown("<main><p>Intro text here</p><h2 id=\"search\">Search</h2><p>x</p></main>").contains("## Search")
+}
+
+test "html_to_markdown closes head on body text and keeps link urls ending in a slash" {
+    assert html_to_markdown("<head><title>T</title>Visible text<p>More").contains("Visible text")
+    assert html_to_markdown("<p><a href=/docs/>Docs</a></p>").contains("[Docs](/docs/)")
+    assert html_to_markdown("<p>one <b>two </b>three</p>").contains("one **two** three")
+}
+
+test "html_to_markdown keeps structure in custom elements, code tables, omitted end tags" {
+    let a = html_to_markdown("<main><doc-content><h2>Title</h2><p>para one</p><ul><li>a</li></ul></doc-content></main>")
+    assert a.contains("## Title") && a.contains("- a")
+    let b = html_to_markdown("<table class=hl><tr><td><pre>1\n2</pre></td><td><pre>def f():\n    return 1</pre></td></tr></table>")
+    assert b.contains("    return 1")
+    let c = html_to_markdown("<table><thead><tr><th>A<th>B<tbody><tr><td>1<td>2<tr><td>3<td>4</table>")
+    assert c.contains("| A | B |") && c.contains("| 3 | 4 |")
+    let d = html_to_markdown("<body><h1>Main Title</h1><p>Intro paragraph.</p><div><p>Long body text of the page that holds most of everything here, repeated to be long enough for the density test to pick it up as the winner of the region choice. Long body text of the page that holds most of everything.</p></div></body>")
+    assert d.contains("Main Title")
+}
+
+test "html_to_markdown fixes inline code, quotes in unquoted attrs, self-closing svg, templates" {
+    assert html_to_markdown("<p><code>cat f | grep x</code></p>").contains("`cat f | grep x`")
+    assert html_to_markdown("<p><code>a `b` c</code></p>").contains("`` a `b` c ``")
+    assert html_to_markdown("<main><p title=Bob's>First</p><p>Second</p></main>").contains("Second")
+    assert html_to_markdown("<main><svg/><p>Visible</p></main>").contains("Visible")
+    assert html_to_markdown("<body><template><article>Placeholder</article></template><p>News item</p></body>").contains("News item")
+    assert html_to_markdown("<main><div class=\"search-results\"><h1>Results</h1><p>First</p></div></main>").contains("First")
+    assert html_to_markdown("<p><a href=\"/d/a)b\">Docs</a></p>").contains("(/d/a%29b)")
+}
+
+test "html_to_markdown keeps article parts beside a listing and survives a sidebar-named wrapper" {
+    let a = html_to_markdown("<div class=\"post\"><p>intro paragraph of the post</p><div class=\"highlight\"><pre>long listing of code that is quite long indeed, long listing of code that is quite long indeed</pre></div><p>outro paragraph</p></div>")
+    assert a.contains("intro paragraph") && a.contains("outro paragraph")
+    let b = html_to_markdown("<div class=\"page-sidebar-layout\"><h1>T</h1><p>Whole page text that is long enough to count as a real page, whole page text that is long enough to count as a real page, whole page text that is long enough to count as a real page, whole page text.</p></div>")
+    assert b.contains("Whole page text")
+}
+
+test "html_to_markdown keeps link directories next to a short heading block" {
+    let md = html_to_markdown("<body><div>Documentation</div><div><a href=\"/install\">Installation guide</a> <a href=\"/api\">API reference</a> <a href=\"/examples\">Examples</a></div></body>")
+    assert md.contains("Installation guide") && md.contains("API reference")
+}
+
+test "html_to_markdown retries when a sidebar-named wrapper holds the page, keeps accordion headings and sibling articles" {
+    let P = "Article body text that is long enough to count as the real page content, article body text that is long enough to count as the real page content."
+    let a = html_to_markdown("<div id=page class=\"layout sidebar-right\"><h1>T</h1><p>${P}</p><p>${P}</p></div><div class=bottom>Copyright 2024 Example Company.</div>")
+    assert a.contains("Article body text")
+    assert html_to_markdown("<h3><button>How do I reset?</button></h3><div>answer</div>").contains("How do I reset?")
+    let b = html_to_markdown("<body><article><p>${P}</p><p>${P}</p><p>${P}</p><p>${P}</p></article><article><p>Second item ${P}</p></article><article><p>Third item ${P}</p></article></body>")
+    assert b.contains("Second item") && b.contains("Third item")
+}
+
+test "html_to_markdown retries when a short header survives but the sidebar-named wrapper held the content" {
+    let md = html_to_markdown("<body><header>Documentation portal, guides, tutorials and reference material</header><div class=\"page-sidebar-layout\"><h1>Installation</h1><p>Download the latest release, unpack the archive, configure the application and start the server.</p></div></body>")
+    assert md.contains("Download the latest release")
+}
+
+test "html_to_markdown never prefers a hidden main over the visible one" {
+    let md = html_to_markdown("<body><main><h1>Installation</h1><p>Download and install the package.</p></main><main hidden><p>This archived documentation is obsolete and should no longer be displayed to visitors at all.</p></main></body>")
+    assert md.contains("Download and install") && !md.contains("obsolete")
+}
+
+test "html_to_markdown handles nested custom elements, per-line code divs and comment wrappers" {
+    let a = html_to_markdown("<main><turbo-frame><react-app><div><h1>Bug title</h1><h2>Steps</h2><pre>line1\n  line2</pre></div></react-app></turbo-frame></main>")
+    assert a.contains("# Bug title") && a.contains("## Steps") && a.contains("  line2")
+    let b = html_to_markdown("<pre><div class=\"ec-line\">npm create astro</div><div class=\"ec-line\">cd app</div></pre>")
+    assert b.contains("npm create astro\ncd app")
+    let c = html_to_markdown("<main><h1>Issue</h1><p>Opening post text.</p><div class=\"react-comments-container\"><p>A long reply that must not vanish from the page.</p></div></main>")
+    assert c.contains("long reply")
+    assert html_to_markdown("<div class=\"code-toolbar\"><pre>x = 1\ny = 2</pre></div><p>after the block</p>").contains("x = 1")
+}
+
+test "html_to_markdown keeps a menu section inside main" {
+    let md = html_to_markdown("<main><h1>Restaurant Menu</h1><p>Fresh seasonal dishes served daily from noon until late.</p><div class=\"menu\"><h2>Starters</h2><p>Tomato soup, 8</p></div></main>")
+    assert md.contains("Tomato soup")
+}
+
+test "html_to_markdown keeps a class-flagged wrapper that holds most of the page text" {
+    let P = "Post body text that is long enough to be the main substance of this little blog page, repeated to be plenty."
+    let md = html_to_markdown("<body><header><h1>My Blog</h1></header><div class=\"content sidebar-right\"><h2>Post 0</h2><p>${P}</p><h2>Post 1</h2><p>${P}</p></div><div><p>Copyright 2024 Example Company, all rights reserved.</p></div></body>")
+    assert md.contains("Post body text")
+}
