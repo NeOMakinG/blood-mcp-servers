@@ -62,7 +62,7 @@ Why rule 3 changed for round 2: the median of sizes compares two different pages
 Everything below was committed before any converter output for the round-2 pages existed.
 
 1. **Converter frozen** at the round-1 commit. No change of any kind, including the failing GitHub page.
-2. **Pages are selected by a script, not by hand** (`bench/fetch/round2/select.py`, final run on 2026-12-25 through `build.sh`; earlier development runs are described at the end of this section; the list snapshots it read and their SHA-256 are in `bench/fetch/round2/lists/` and `lists.sha256`, the skipped candidates and reasons in `selection_log.json`). Sources, in this order, each taking the first eligible candidates in list order:
+2. **Pages are selected by a script, not by hand** (`bench/fetch/round2/select.py`, final run on 2026-12-25 through `build.sh`; earlier development runs are described at the end of this section; the ordered URL lists it read and the SHA-256 of each original response are in `bench/fetch/round2/lists.json` (the original responses hold third-party text and names and are not published), the skipped candidates and reasons in `selection_log.json`). Sources, in this order, each taking the first eligible candidates in list order:
    - GitHub (3, required): the top-starred repositories from the GitHub search API at the snapshot (excluding psf/requests and python/cpython): the first repository's root page, the second's most-commented issue, the third's `README.md` blob page.
    - News/blog (6): Hacker News top stories, external links only, one page per site.
    - Docs (5): the most-downloaded crates on crates.io, `docs.rs/<crate>/latest/<crate>/`.
@@ -88,4 +88,4 @@ Converter at the round-1 commit (binary built from it; sha256 prefix 159d2d7c), 
 | mean structure | 0.92 | 0.70 | 0.58 |
 | median output bytes | 10,162 | 7,610 | 8,150 |
 
-Rule 1 pass (recall +0.10, noise 0, structure +0.22). Rule 2 pass (no type below; one page, r19, a German news article, at recall 0.25 against 1.0). Rule 3 (per-page median ratio on the 16 pages where the baseline's recall is 1.0) is 1.00, pass; the old median-of-sizes rule reads 1.34 and would have failed (informational). Rule 4 estimate from the git server of the same binary: 1.2 ms vs 401 ms start to `tools/list`, 1.1 vs 83.3 MB per-session USS; it is re-measured on the real fetch server and the server is not released if it misses.
+Rule 1 pass (recall +0.10, noise 0, structure +0.22). Rule 2 pass (no type below; one page, r19, a German news article, at recall 0.25 against the baseline's 0.75). Rule 3 (per-page median ratio on the 16 pages where the baseline's recall is 1.0) is 1.00, pass; the old median-of-sizes rule reads 1.34 and would have failed (informational). Rule 4 estimate from the git server of the same binary: 1.2 ms vs 401 ms start to `tools/list`, 1.1 vs 83.3 MB per-session USS; it is re-measured on the real fetch server and the server is not released if it misses.
