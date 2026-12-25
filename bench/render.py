@@ -14,7 +14,7 @@ row("RSS, one session via launcher", lambda k: {"official": f"`uvx` {r['uvx-warm
 row("10 sessions: RSS / PSS / **USS** (sum)", lambda k: f"{r[k]['sessions']['rss_kb_median']/1024:.0f} / {r[k]['sessions']['pss_kb_median']/1024:.0f} / **{r[k]['sessions']['uss_kb_median']/1024:.1f} MB**")
 row("10 sessions via launcher: USS (sum)", lambda k: {"official": f"`uvx` {r['uvx-warm']['sessions']['uss_kb_median']/1024:.0f} MB", "cyanheads@cyanheads": f"`npx` {r['npx-warm@cyanheads']['sessions']['uss_kb_median']/1024:.0f} MB"}.get(k, "n/a"))
 row("Install size (runtime not counted)", lambda k: f"{ib[k.split('@')[0]]/1e6:.2f} MB")
-row("status / log / diff / show call, median ms", lambda k: " / ".join(f"{r[k]['call_ms'][t]['median']:.1f}" for t in ("status", "log", "diff", "show")))
+row("status / log / unstaged diff / show call, median ms", lambda k: " / ".join(f"{r[k]['call_ms'][t]['median']:.1f}" for t in ("status", "log", "diff", "show")))
 print()
 print("git processes started in a fresh session plus first call (status / log / show): " + "; ".join(f"{k}: " + " / ".join(str(len(v[t])) for t in ("git_status", "git_log", "git_show")) for k, v in m["spawns_per_call"].items()))
 print("git processes started by a second call in the same session (status / log / show): " + "; ".join(f"{k}: " + " / ".join(str(len(v[t + "_second_call"])) for t in ("git_status", "git_log", "git_show")) for k, v in m["spawns_per_call"].items()))

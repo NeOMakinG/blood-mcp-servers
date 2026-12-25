@@ -33,7 +33,7 @@ Hardware: AMD Ryzen AI MAX+ 395 (Strix Halo), Linux 7.0, git 2.53.0, Blood 0.0.2
 | 10 sessions: RSS / PSS / **USS** (sum) | 28 / 3 / **2.1 MB** | 738 / 549 / **531.0 MB** | 1511 / 1028 / **988.8 MB** |
 | 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1693 MB |
 | Install size (runtime not counted) | 0.94 MB | 38.91 MB | 15.94 MB |
-| status / log / diff / show call, median ms | 2.6 / 2.7 / 2.6 / 2.7 | 3.0 / 5.0 / 2.3 / 5.3 | 4.0 / 3.5 / 7.7 / 4.6 |
+| status / log / unstaged diff / show call, median ms | 2.6 / 2.7 / 2.6 / 2.7 | 3.0 / 5.0 / 2.3 / 5.3 | 4.0 / 3.5 / 7.7 / 4.6 |
 
 git process counts (status / log / show) are in `bench/spawns.json` and printed by `bench/render.py`; under `--repository` we additionally run `realpath` and two `find` scans per call (three for a linked worktree).
 
