@@ -97,13 +97,15 @@ def call(url, args=('--allow-address', '127.0.0.1'), tool_args=None, env=None, p
     if path is not None: e['PATH'] = path
     p = subprocess.Popen([BIN, 'fetch', *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=e)
     def s(o): p.stdin.write((json.dumps(o) + '\n').encode()); p.stdin.flush()
+    wd = threading.Timer(timeout, p.kill); wd.start()
     s({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}}}); p.stdout.readline()
     s({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     a = {'url': url}; a.update(tool_args or {})
     t0 = time.time()
     s({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'fetch', 'arguments': a}})
     line = p.stdout.readline(); dt = time.time() - t0
-    p.kill(); p.wait()
+    wd.cancel(); p.kill(); p.wait()
+    if not line: return True, 'no answer before the %d s watchdog' % timeout, dt
     r = json.loads(line)['result']
     return r.get('isError', False), r['content'][0]['text'], dt
 
@@ -157,7 +159,7 @@ e, t, _ = call(B + '/json'); check('non-HTML is returned raw with a note', not e
 e, t, _ = call(B + '/page', tool_args={'max_length': 20}); check('paging: truncated note with start_index', not e and 'start_index of' in t, t)
 e, t, _ = call(B + '/page', tool_args={'max_length': 20, 'start_index': 10_000_000}); check('paging: past the end', 'No more content' in t, t)
 e, t, _ = call(B + '/page', tool_args={'raw': True}); check('raw returns the HTML', '<main>' in t, t[:200])
-e, t, _ = call(B + '/page', tool_args={'max_length': 0}); check('max_length 0 rejected', e, t)
+e, t, _ = call(B + '/page', tool_args={'max_length': 0}); check('max_length 0 rejected', e and 'max_length' in t, t)
 # 7. robots
 e, t, _ = call(B + '/private/x'); check('robots.txt disallow is honoured', e and 'robots.txt' in t and 'not allowed' in t, t)
 e, t, _ = call(B + '/private/ok'); check('robots.txt allow override', not e, t)
@@ -169,7 +171,7 @@ if tp:
 else: print('skip: openssl missing')
 # 7b. paging counts characters, whole-call deadline, path normalisation
 e, t, _ = call(B + '/uni', tool_args={'raw': True, 'start_index': 4, 'max_length': 1}); check('paging counts characters not bytes', not e and t.endswith('Contents of ' + B + '/uni:\nA\n\n<error>Content truncated. Call the fetch tool with a start_index of 5 to get more content.</error>'), t)
-e, t, dt = call(B + '/slowhop/a', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 3000}); check('timeout_ms is one deadline for all redirect hops', e and dt < 5.5, (t[:80], dt))
+e, t, dt = call(B + '/slowhop/a', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 3000}); check('timeout_ms is one deadline for all redirect hops', e and 'Timed out' in t and 2.5 < dt < 5.5, (t[:80], dt))
 HITS.clear(); e, t, _ = call(B + '/pub/../private/x'); check('dot segments cannot hide a robots.txt-disallowed path', e and 'robots.txt' in t, t)
 e, t, _ = call('http://-x.example.com/', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt')); check('hyphen-led host refused (curl --resolve option)', e, t)
 e, t, _ = call(B + '/latin1', tool_args={'raw': True}); check('declared Latin-1 body is decoded', 'café déjà' in t, t)
@@ -177,7 +179,7 @@ e, t, _ = call(B + '/short'); check('short page without scripts is returned, not
 e, t, _ = call(B + '/cp1252', tool_args={'raw': True}); check('windows-1252 decoded, non-ASCII header tolerated', '\u201cPrice: \u20ac10\u201d' in t, t)
 e, t, _ = call(B + '/short3'); check('short text with app root keeps its text and a note', not e and 'Service online' in t and 'JavaScript' in t, t)
 e, t, _ = call(B + '/short2'); check('short page with a script tag is returned', not e and 'Service operational' in t, t)
-e, t, _ = call(B + '/l15', tool_args={'raw': True}); check('iso-8859-15 is not mistaken for iso-8859-1', '\u00a4' not in t, t)
+e, t, _ = call(B + '/l15', tool_args={'raw': True}); check('iso-8859-15 is not mistaken for iso-8859-1', not e and 'x' in t and '\u00a4' not in t, t)
 e, t, _ = call(B + '/xcs', tool_args={'raw': True}); check('x-charset parameter is not the charset', 'café' in t, t)
 e, t, _ = call(B + '/qcs', tool_args={'raw': True}); check('charset inside a quoted parameter is ignored', 'café' in t, t)
 e, t, _ = call(B + '/lat2', tool_args={'raw': True}); check('quoted latin1 declaration', 'caf\u00e9' in t, t)
@@ -200,9 +202,9 @@ e, t, _ = call(B + '/page', path=old, args=OPTS); check('failing curl --version 
 # 9. curl missing
 e, t, _ = call(B + '/page', path='/nonexistent-dir'); check('missing curl gives a clear error', e and 'curl' in t, t)
 e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 2000}); check('timeout_ms enforced', e and dt < 8 and 'Timed out' in t, (t[:100], dt))
-e, t, _ = call(B + '/page', tool_args={'timeout_ms': 5}); check('timeout_ms out of range rejected', e, t)
+e, t, _ = call(B + '/page', tool_args={'timeout_ms': 5}); check('timeout_ms out of range rejected', e and 'timeout_ms must be between' in t, t)
 e, t, _ = call('http://10.255.255.1/', args=('--allow-private-ips', '--ignore-robots-txt'), tool_args={'timeout_ms': 1500}); check('--allow-private-ips lifts the policy (connection then fails or times out)', e and 'public internet' not in t, t)
 if SLOW:
-    e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), timeout=60); check('time limit (30 s) enforced', dt < 45 and (e or 'drip' in t), (t[:100], dt))
+    e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), timeout=60); check('default time limit (30 s) enforced', e and 'Timed out' in t and 25 < dt < 45, (t[:100], dt))
 shutil.rmtree(TMP, ignore_errors=True)
 print(f'\n{passed} passed, {len(fails)} failed'); sys.exit(1 if fails else 0)

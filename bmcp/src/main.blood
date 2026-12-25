@@ -11,7 +11,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys
     let args: Vec<str> = std.os.args()
     if args.len() < 1u64 { std.sys.Stdio.eprintln(usage()); return 2 }
     match args[0u64].clone() {
-        "--version" | "-V" => { std.sys.Stdio.eprintln("bmcp ${VERSION}"); 0 },
+        "--version" | "-V" => { try { std.sys.Stdio.write_out(std.bytes.of_str("bmcp ${VERSION}\n"))?; 0 } catch { std.sys.IoError { .. } => 1 } },
         "git" => run_git_server(args),
         "fetch" => run_fetch_server(args),
         "html2md" => run_html2md(),

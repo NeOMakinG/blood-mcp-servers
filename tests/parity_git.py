@@ -17,7 +17,9 @@ def session(argv):
     rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
     p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); p.stdin.flush()
     def call(name, **a):
-        r = rpc("tools/call", {"name": name, "arguments": a})["result"]; return r["content"][0]["text"]
+        r = rpc("tools/call", {"name": name, "arguments": a})["result"]
+        assert not r.get("isError"), r["content"][0]["text"]
+        return r["content"][0]["text"]
     return p, call
 tmp = tempfile.mkdtemp(prefix="bmcp-par-")
 try:

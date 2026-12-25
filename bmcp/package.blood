@@ -1,4 +1,4 @@
-/// `bmcp`: tiny native MCP servers (git, fetch, filesystem) in one binary.
+/// `bmcp`: tiny native MCP servers (git, fetch) in one binary.
 Package {
     name: "bmcp"
     version: "0.1.0"

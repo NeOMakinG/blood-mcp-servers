@@ -45,7 +45,7 @@ alternatives are few (the original finding; for fetch see the addendum at the en
 install size, each to be proven (or refuted) by measurement against the official server **and** the
 best native alternative.
 
-### In scope (order revised by the coordinator after the evidence above)
+### In scope (order revised by the project owner after the evidence above)
 
 1. `git`: read-only tools first (`status`, `log`, `diff`, `show`), no hooks or repo config executed.
    Early value benchmark against `mcp-server-git` launched directly from an installed environment.
@@ -107,4 +107,4 @@ documented for users.
 ## Addendum: fetch rivals (2026-12-24)
 Searches were run on GitHub, npm, PyPI and crates.io; the full table, the search terms and the caveats are in [docs/research/fetch-rivals.md](../research/fetch-rivals.md).
 Summary: the official `mcp-server-fetch` (205k/week on PyPI) has SSRF checks and robots.txt; `zcaceres/fetch-mcp` (6.9k/week on npm) checks redirects; `jae-jae/fetcher-mcp` (2.4k/week) renders JavaScript but documents that it does not re-check resolved addresses or redirects; the native servers found are two Go projects with 2-3 stars and three Rust projects (one with 209 stars whose fetch behaviour I did not verify); none was verified to combine SSRF checks, robots.txt and Markdown output.
-Claude Code has a built-in fetch tool, so the likely users are Codex, opencode, Cursor, Zed and Cline users and headless or container agents. The decision to build `fetch` waits for a Markdown-quality comparison with `mcp-server-fetch` on about 30 varied pages, under the rule in [docs/research/fetch-benchmark-rules.md](../research/fetch-benchmark-rules.md) (fixed before the converter). If ours fails the rule it is not built; a reduced fetch would be a separate decision.
+Claude Code has a built-in fetch tool, so the likely users are Codex, opencode, Cursor, Zed and Cline users and headless or container agents. **Update 2026-12-25: built.** The Markdown-quality benchmark passed on its second round (docs/research/fetch-benchmark-rules.md) and the server shipped. Original text: the decision to build `fetch` waited for a Markdown-quality comparison with `mcp-server-fetch` on about 30 varied pages, under the rule in [docs/research/fetch-benchmark-rules.md](../research/fetch-benchmark-rules.md) (fixed before the converter). If ours fails the rule it is not built; a reduced fetch would be a separate decision.

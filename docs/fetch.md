@@ -1,6 +1,6 @@
 # `bmcp fetch`
 
-One tool, `fetch`, shaped like the official `mcp-server-fetch` (same name; arguments `url`, `max_length`, `start_index`, `raw`, `timeout_ms`; same paging and robots.txt behaviour). It downloads a web page with the system `curl`, converts HTML to Markdown with our own converter, and returns the text.
+One tool, `fetch`, shaped like the official `mcp-server-fetch` (same name and the same arguments `url`, `max_length`, `start_index`, `raw`, plus `timeout_ms`; character-based paging as in the official server; an independent robots.txt reader with the differences listed below). It downloads a web page with the system `curl`, converts HTML to Markdown with our own converter, and returns the text.
 
 ```sh
 claude mcp add fetch -- /path/to/bmcp fetch
@@ -61,4 +61,4 @@ Fetching a URL a model chose is a way into your network. What `bmcp fetch` does,
 | Tolerant HTTP parsing (httpx) | Responses with LF-only header lines are rejected as malformed |
 
 ## Cost
-Measured on this server, direct launch, medians of 15 interleaved runs, under `heavy.lock` with memory free 8 GB (28 GB available), swap full, load about 5 (`bench/fetch/results/perf-fetch-server.txt`): start to `tools/list` 1.2 ms against 418 ms; idle private memory (USS) 1.2 MB against 81.9 MB; sampled peak USS (2 ms sampler, so a lower bound) of the server plus its `curl` child during one call 4.4 MB against 84.3 MB (the one extra process seen is curl); every call was checked to have succeeded.
+Measured on this server, direct launch, medians of 15 interleaved runs, under a lock that serialises heavy jobs on the shared host with memory free 8 GB (28 GB available), swap full, load about 5 (`bench/fetch/results/perf-fetch-server.txt`): start to `tools/list` 1.2 ms against 418 ms; idle private memory (USS) 1.2 MB against 81.9 MB; sampled peak USS (2 ms sampler, so a lower bound) of the server plus its `curl` child during one call 4.4 MB against 84.3 MB (the one extra process seen is curl); every call was checked to have succeeded.

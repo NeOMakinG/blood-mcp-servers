@@ -34,7 +34,7 @@ jobs:
           git config --global user.name ci
           python3 tests/git_security.py build/bmcp
           python3 tests/protocol.py build/bmcp
-          python3 tests/fetch_security.py build/bmcp
+          python3 tests/fetch_security.py build/bmcp --slow
       - name: Parity with the official mcp-server-git
         run: |
           python3 -m venv "$RUNNER_TEMP/official"

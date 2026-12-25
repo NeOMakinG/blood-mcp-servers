@@ -1,6 +1,6 @@
 # Installing a prebuilt binary
 
-Prebuilt binaries (Linux x86-64, macOS arm64) will be attached to the v0.1.0 release together with `.sha256` files. Replace `VERSION` below with the release tag, including the `v`. Verify the checksum, unpack (the archive holds a `bmcp-VERSION-PLATFORM/` directory), and point your MCP client at the `bmcp` file inside it with the argument `git`.
+Prebuilt binaries (Linux x86-64, macOS arm64) will be attached to the v0.1.0 release together with `.sha256` files. Replace `VERSION` below with the release tag, including the `v`. Verify the checksum, unpack (the archive holds a `bmcp-VERSION-PLATFORM/` directory), and point your MCP client at the `bmcp` file inside it with the argument `git` or `fetch` (`bmcp git`, `bmcp fetch`; fetch also needs curl 7.81 or newer, see below).
 
 ## CPU and OS requirements
 Blood targets Linux x86-64-v3 (AVX2; Intel Haswell or AMD Excavator and newer) and macOS 15 or newer on Apple silicon; the binaries inherit this. On an older x86-64 CPU the Linux binary will not run (not tested on such a CPU).

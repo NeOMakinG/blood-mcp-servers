@@ -21,7 +21,7 @@ import hashlib, json, subprocess, sys
 d, repo = sys.argv[1], sys.argv[2]
 def out(*a): return subprocess.run(a, capture_output=True, text=True).stdout.strip()
 def versions(_):
-    return {"bmcp": subprocess.run(["build/bmcp", "--version"], capture_output=True, text=True).stderr.strip() or "see sha256", "git": out("git", "--version"), "node": out("node", "-v"),
+    return {"bmcp": subprocess.run(["build/bmcp", "--version"], capture_output=True, text=True).stdout.strip() or "see sha256", "git": out("git", "--version"), "node": out("node", "-v"),
             "blood": out("blood", "--version").split(" (")[0],
             "uvx mcp-server-git": out("uvx", "--from", "mcp-server-git", "python", "-c", "import importlib.metadata as m;print(m.version('mcp-server-git'))") or "unknown",
             "installed official (direct)": out(sys.argv[3] + "/bin/python", "-c", "import importlib.metadata as m;print(m.version('mcp-server-git'), 'mcp', m.version('mcp'), 'python', __import__('platform').python_version())"),

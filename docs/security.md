@@ -2,7 +2,7 @@
 
 ## Prompt injection (read this)
 Everything these servers return is **data from outside your trust boundary**: commit messages, diffs, file names, and
-(later) fetched web pages can contain text written to look like instructions to your model. A server cannot fix that.
+fetched web pages can contain text written to look like instructions to your model. A server cannot fix that.
 Do not give the model write or network tools in the same session that reads untrusted repositories or pages, without a
 human confirming those actions.
 
@@ -51,4 +51,4 @@ Tests: `tests/git_security.py`. Residual risks: (0) hostile repository contents 
 are shown without the filter applied.
 
 ## fetch
-`bmcp fetch` downloads pages a model asks for. Its network policy (strict URL parser, public addresses only, address pinning, manual redirects, fixed curl arguments, size and time limits, certificate checking) and its tests are described in [fetch.md](fetch.md). Remaining risks: prompt injection from page text; `curl` and the system certificate store are trusted; `--allow-private-ips` and `--allow-address` remove protection on purpose; a page can make the server spend up to the time limit (`timeout_ms`, 30 s default, one transfer budget shared by robots.txt, every redirect hop and the download; DNS lookups and conversion are not counted) and, for a 10 MiB page, typically about 130 MB and up to about 260 MB of memory per call (observed in review runs, no script in this repo; worst of the hostile 10 MiB pages we tried: nested quotes around many code blocks, long `id`/`role` values, a million paragraphs, 400,000 table rows; other shapes may cost more); DNS answers come from the system resolver (a hostile resolver can only return addresses that must pass the same policy).
+`bmcp fetch` downloads pages a model asks for. Its network policy (strict URL parser, public addresses only, address pinning, manual redirects, fixed curl arguments, size and time limits, certificate checking) and its tests are described in [fetch.md](fetch.md). Remaining risks: prompt injection from page text; `curl` and the system certificate store are trusted; `--allow-private-ips` and `--allow-address` remove protection on purpose; a page can make the server spend up to the time limit (`timeout_ms`, 30 s default, one transfer budget shared by robots.txt, every redirect hop and the download; DNS lookups and conversion are not counted) and, for a 10 MiB page, typically about 130 MB and up to about 260 MB of memory per call (informal observations from review runs, not a ceiling and not reproducible from this repo; worst of the hostile 10 MiB pages we tried: nested quotes around many code blocks, long `id`/`role` values, a million paragraphs, 400,000 table rows; other shapes may cost more); DNS answers come from the system resolver (a hostile resolver can only return addresses that must pass the same policy).

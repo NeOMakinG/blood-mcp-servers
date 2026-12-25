@@ -27,7 +27,7 @@ Baseline: `mcp-server-fetch`'s own extraction (readabilipy + markdownify) with v
 4. Fetch-specific performance, measured with the same harness against `mcp-server-fetch` once the spike runs as a server: start to first `tools/list` at least 5x faster and per-session USS at least 30 MB lower (direct launch, medians). Both are expected from the git result, but they are measured, not assumed.
 
 ## No-go
-If after a day-sized spike (an HTML tokenizer and a main-content heuristic in Blood) any rule fails, the result is reported as no-go with the table, and `fetch` is not built with a "quality gap stated". A reduced fetch (safe retrieval, text output, no Markdown claims) would be a separate decision for the coordinator, not a fallback taken quietly. ADR 0001's addendum points here.
+If after a day-sized spike (an HTML tokenizer and a main-content heuristic in Blood) any rule fails, the result is reported as no-go with the table, and `fetch` is not built with a "quality gap stated". A reduced fetch (safe retrieval, text output, no Markdown claims) would be a separate decision for the project owner, not a fallback taken quietly. ADR 0001's addendum points here.
 
 ## Amendment 2026-12-25 (before any converter of ours was scored; no held-out page has been scored by ours)
 Found while building the manifest and in review:
@@ -89,3 +89,6 @@ Converter at the round-1 commit (binary built from it; sha256 prefix 159d2d7c), 
 | median output bytes | 10,162 | 7,610 | 8,150 |
 
 Rule 1 pass (recall +0.10, noise 0, structure +0.22). Rule 2 pass (no type below; one page, r19, a German news article, at recall 0.25 against the baseline's 0.75). Rule 3 (per-page median ratio on the 16 pages where the baseline's recall is 1.0) is 1.00, pass; the old median-of-sizes rule reads 1.34 and would have failed (informational). Rule 4 estimate from the git server of the same binary: 1.2 ms vs 401 ms start to `tools/list`, 1.1 vs 83.3 MB per-session USS; it is re-measured on the real fetch server and the server is not released if it misses.
+
+### Rule 4 re-measured on the real server (2026-12-25)
+Release build, 15 interleaved runs, curl child counted, every call checked: start to `tools/list` 1.2 ms against 418 ms, idle private memory 1.2 MB against 81.9 MB, sampled peak 4.4 MB against 84.3 MB (`bench/fetch/results/perf-fetch-server.txt`). The round-1 estimate from the git server is superseded.
