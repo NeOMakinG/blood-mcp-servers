@@ -105,6 +105,7 @@ pub fn fetch_handle(call: mcp.Tool.Call, cfg0: FetchCfg) -> mcp.Tool.Result need
     if max_len < 1u64 || max_len >= 1_000_000u64 { return fbad("max_length must be between 1 and 999999") }
     if a.url.trim().is_empty() { return fbad("URL is required") }
     let u: Url = match parse_url(a.url.clone()) { .Ok(x) => x, .Err(m) => return fbad("Invalid URL: ${m}") }
+    match curl_version_problem() { .Some(m) => return fbad(m), .None => () }
     cfg.net.deadline_ns = std.sys.Clock.now() + cfg.net.timeout_ms * 1_000_000u64
     if !cfg.ignore_robots {
         match robots_check(u.clone(), a.url.clone(), cfg.clone()) { .Some(m) => return fbad(m), .None => () }
@@ -124,6 +125,11 @@ pub fn fetch_handle(call: mcp.Tool.Call, cfg0: FetchCfg) -> mcp.Tool.Result need
             }
         }
         if content.trim().is_empty() { return fbad("The page at ${a.url} was fetched but contains no readable text.") }
+        // a big page with almost no text: the content is probably built by scripts or kept in embedded data
+        // (a source-code view, a single-page app); say so instead of looking like a complete answer
+        if r.body.len() > 20_000u64 && content.trim().len() < 600u64 && content.trim().len() * 100u64 < r.body.len() && prefix.is_empty() {
+            prefix = "Note: only ${content.trim().len()} bytes of text were found in ${r.body.len()} bytes of HTML. The page's content is probably built by scripts or kept in embedded data, so this is likely incomplete; try raw=true or a raw/API URL for the same content.\n\n"
+        }
     } else {
         content = r.body.clone()
         prefix = "Content type ${r.ctype} cannot be simplified to markdown, but here is the raw content:\n"

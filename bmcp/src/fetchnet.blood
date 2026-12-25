@@ -92,6 +92,7 @@ priv fn curl_exit_message(code: u8) -> str {
         28u8 => "Timed out",
         35u8 | 51u8 | 58u8 | 59u8 | 60u8 | 64u8 | 66u8 | 77u8 | 82u8 | 83u8 | 90u8 | 91u8 => "TLS certificate or handshake verification failed",
         63u8 => "Response larger than the size limit",
+        2u8 | 4u8 => "curl refused one of the options this server needs, so it is probably older than 7.81 (the oldest version supported) or built without a feature it needs. Update curl",
         _ => "Network error (curl exit ${code})",
     }
 }
@@ -121,6 +122,60 @@ priv fn cp1252_hi(b: u8) -> u32 {
     let t: Vec<u32> = [0x20ACu32, 0x81u32, 0x201Au32, 0x0192u32, 0x201Eu32, 0x2026u32, 0x2020u32, 0x2021u32, 0x02C6u32, 0x2030u32, 0x0160u32, 0x2039u32, 0x0152u32, 0x8Du32, 0x017Du32, 0x8Fu32,
         0x90u32, 0x2018u32, 0x2019u32, 0x201Cu32, 0x201Du32, 0x2022u32, 0x2013u32, 0x2014u32, 0x02DCu32, 0x2122u32, 0x0161u32, 0x203Au32, 0x0153u32, 0x9Du32, 0x017Eu32, 0x0178u32]
     t[(b - 128u8).to_u64()]
+}
+
+/// Refuses a curl older than 7.81: older versions ignore parts of what we pass (before 7.59 a `--resolve` list with two
+/// addresses is dropped, and the request does its own DNS lookup). Checked once per fetch call. Returns an error text.
+pub fn curl_version_problem() -> Option<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let curl: str = match find_prog("curl") { .Some(c) => c, .None => return .Some("curl is not installed (or not in PATH). bmcp fetch needs the system curl.") }
+    let cmd = std.sys.command(curl)
+    std.sys.arg(mut cmd, "-q"); std.sys.arg(mut cmd, "--version")
+    cmd.env = .Some(curl_env())
+    cmd.timeout_ns = 5_000_000_000u64
+    try {
+        let out = std.sys.run_bytes(cmd, 65_536u64)?
+        let text: str = std.sys.decode_utf8_lossy(out.stdout)
+        let ok_exit: bool = out.status is .Code { code } && code == 0u8
+        if !ok_exit { return .Some("Cannot tell which curl version is installed; bmcp fetch needs curl 7.81 or newer.") }
+        let first: str = text.split("\n")[0u64].clone()
+        let parts: Vec<str> = first.split(" ")
+        if parts.len() < 2u64 || parts[0u64] != "curl" { return .Some("Cannot tell which curl version is installed; bmcp fetch needs curl 7.81 or newer.") }
+        let nums: Vec<str> = parts[1u64].split(".")
+        let bad_num: bool = nums.len() < 2u64 || nums[0u64].is_empty() || nums[1u64].is_empty() || nums[0u64].byte(0u64) < 48u8 || nums[0u64].byte(0u64) > 57u8 || nums[1u64].byte(0u64) < 48u8 || nums[1u64].byte(0u64) > 57u8
+        if bad_num { return .Some("Cannot tell which curl version is installed; bmcp fetch needs curl 7.81 or newer.") }
+        let major: u64 = parse_u64_digits(nums[0u64].clone())
+        let minor: u64 = if nums.len() > 1u64 { parse_u64_digits(nums[1u64].clone()) } else { 0u64 }
+        // the libcurl behind the tool does the --resolve parsing: it must be new enough too
+        let lib_ok: bool = match lib_version(first.clone()) { .Some(p2) => !(p2.0 < 7u64 || (p2.0 == 7u64 && p2.1 < 81u64)), .None => false }
+        if !lib_ok { return .Some("curl ${parts[1u64]} uses a libcurl older than 7.81 (or its version cannot be read): bmcp fetch needs curl and libcurl 7.81 or newer. Update curl.") }
+        if major < 7u64 || (major == 7u64 && minor < 81u64) { return .Some("curl ${parts[1u64]} is too old: bmcp fetch needs curl 7.81 or newer (older versions ignore parts of the address pinning). Update curl.") }
+        .None
+    } catch {
+        std.sys.IoError { kind, path } => .Some("Cannot run curl: ${kind.message()}"),
+    }
+}
+
+/// (major, minor) of the `libcurl/X.Y...` token in the first `curl --version` line.
+priv fn lib_version(first: str) -> Option<(u64, u64)> {
+    for tok in first.split(" ") {
+        if tok.starts_with("libcurl/") {
+            let rest: str = tok[8u64..tok.len()].clone()
+            let v: Vec<str> = rest.split(".")
+            if v.len() < 2u64 { return .None }
+            return .Some((parse_u64_digits(v[0u64].clone()), parse_u64_digits(v[1u64].clone())))
+        }
+    }
+    .None
+}
+
+priv fn parse_u64_digits(s: str) -> u64 {
+    let v: u64 = 0u64
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c < 48u8 || c > 57u8 || v > 100_000_000u64 { break }
+        v = v * 10u64 + (c - 48u8).to_u64()
+    }
+    v
 }
 
 /// One request, no redirects, address already checked.

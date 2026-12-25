@@ -16,6 +16,7 @@ def check(name, cond, detail=''):
     if cond: passed += 1; print('ok  ', name)
     else: fails.append(name); print('FAIL', name, detail)
 
+ENDLESS_SENT = [0]
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
@@ -39,7 +40,7 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header('Content-Type', 'text/plain'); self.send_header('Connection', 'close'); self.end_headers()
             try:
                 chunk = b'x' * 65536
-                while True: self.wfile.write(chunk)
+                while True: self.wfile.write(chunk); ENDLESS_SENT[0] += len(chunk)
             except Exception: return
         if p == '/gzipbomb':
             raw = gzip.compress(b'a' * (400 * 1024 * 1024), 9)
@@ -63,6 +64,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == '/uni': return send(200, '<p>éABC</p>'.encode(), ctype='text/plain')
         if p.startswith('/slowhop/'):
             time.sleep(1.2); return send(302, headers=[('Location', '/slowhop/' + p.split('/')[-1] + 'x')])
+        if p == '/bigjs': return send(200, b'<html><body><div id="root"></div><script>' + b'x=1;' * 10000 + b'</script></body></html>')
+        if p == '/bigsparse': return send(200, b'<html><body><main><p>Just a few words here.</p></main><script type="application/json">' + b'{"a":"b"},' * 5000 + b'</script></body></html>')
+        if p == '/midtext': return send(200, b'<html><body><main><p>' + b'word ' * 60 + b'</p></main><script>' + b'x=1;' * 6000 + b'</script></body></html>')
         if p == '/js': return send(200, b'<html><head><title>app</title></head><body><div id="root"></div><script src="/a.js"></script></body></html>' + b' ' * 400)
         if p == '/403': return send(403, b'forbidden')
         if p == '/json': return send(200, b'{"a": 1}', ctype='application/json')
@@ -125,7 +129,7 @@ e, t, _ = call(B + '/page', env=env); check('proxy variables ignored', not e and
 wrap = TMP + '/bin'; os.makedirs(wrap)
 real = shutil.which('curl')
 open(wrap + '/curl', 'w').write(f'#!/bin/sh\nprintf "%s\\n" "$@" > {TMP}/argv.txt\nenv > {TMP}/env.txt\nexec {real} "$@"\n'); os.chmod(wrap + '/curl', 0o755)
-e, t, _ = call(f'http://localhost:{PORT}/page', path=wrap + ':' + os.environ['PATH'], args=('--allow-address', '127.0.0.1', '--allow-address', '::1', '--ignore-robots-txt'))
+e, t, _ = call(f'http://localhost:{PORT}/page', path=wrap + ':' + os.environ['PATH'], args=('--allow-address', '127.0.0.1', '--allow-address', '::1', '--ignore-robots-txt'), env=env)
 argv = open(TMP + '/argv.txt').read().split('\n')
 check('argv: -q first', argv[0] == '-q', argv[:3])
 check('argv: no automatic redirects', '-L' not in argv and '--location' not in argv and '--max-redirs' in argv and argv[argv.index('--max-redirs') + 1] == '0')
@@ -133,17 +137,22 @@ check('argv: no insecure flag', not any(a in argv for a in ('-k', '--insecure', 
 check('argv: proxy off, protocols limited, globbing off', '--noproxy' in argv and '--proto' in argv and argv[argv.index('--proto') + 1] == '=http,https' and '--globoff' in argv)
 check('argv: address pinned to the vetted address', '--resolve' in argv and argv[argv.index('--resolve') + 1] in (f'localhost:{PORT}:127.0.0.1', f'localhost:{PORT}:127.0.0.1,[::1]', f'localhost:{PORT}:[::1],127.0.0.1', f'localhost:{PORT}:[::1]'), argv)
 check('argv: url last, after --url', argv[-3] == '--url' and argv[-2].startswith('http://localhost'), argv[-4:])
-check('argv: limits present', '--max-time' in argv and '--max-filesize' in argv and '--connect-timeout' in argv)
+check('argv: limits present', '--max-time' in argv and '--connect-timeout' in argv and '--max-filesize' in argv and argv[argv.index('--max-filesize') + 1] == '10485760' and '--tlsv1.2' in argv and '--no-keepalive' in argv and '--max-redirs' in argv)
 envtxt = open(TMP + '/env.txt').read()
 import re
 _keys = set(re.findall(r'^([A-Za-z_][A-Za-z0-9_]*)=', envtxt, re.M))
-check('curl env is scrubbed', 'http_proxy' not in envtxt.lower() and 'HOME=/nonexistent' in envtxt and 'LC_ALL=C' in envtxt and _keys <= {'PATH', 'HOME', 'LC_ALL', 'SHLVL', '_', 'PWD', 'OLDPWD', '__CF_USER_TEXT_ENCODING'}, sorted(_keys))
+check('curl env is scrubbed', 'http_proxy' not in envtxt.lower() and '\nHOME=/nonexistent\n' in '\n' + envtxt and '\nLC_ALL=C\n' in '\n' + envtxt and _keys <= {'PATH', 'HOME', 'LC_ALL', 'SHLVL', '_', 'PWD', 'OLDPWD', '__CF_USER_TEXT_ENCODING'}, sorted(_keys))
 # 5. size caps and decompression bombs
-e, t, dt = call(B + '/endless', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100}); check('endless body is stopped at the cap (size-limit error or marked truncation, depends on the curl version)', ((e and 'size limit' in t) or (not e and 'Content truncated' in t)) and dt < 20, (t[-200:], dt))
-e, t, dt = call(B + '/gzipbomb', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100}); check('gzip bomb is cut at the cap', dt < 30 and ('truncated' in t or e), (t[-200:], dt))
+ENDLESS_SENT[0] = 0
+e, t, dt = call(B + '/endless', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100, 'start_index': 10485700})
+check('endless body is stopped at the cap (size-limit error on curl 8.4+, marked truncation on older curl) and not read much further', ((e and 'size limit' in t) or (not e and 'download truncated at 10485760 bytes' in t)) and dt < 20 and ENDLESS_SENT[0] < 20 * 1024 * 1024, (t[-200:], dt, ENDLESS_SENT[0]))
+e, t, dt = call(B + '/gzipbomb', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100, 'start_index': 10485700}); check('gzip bomb is cut at the cap', dt < 30 and ('download truncated at 10485760 bytes' in t or e), (t[-200:], dt))
 # 6. content handling
 e, t, _ = call(B + '/js'); check('JavaScript-only page gives a clear message', e and 'JavaScript' in t, t)
 e, t, _ = call(B + '/403'); check('HTTP error status is an error', e and '403' in t, t)
+e, t, _ = call(B + '/bigjs'); check('big JavaScript-only page still gives the JavaScript error', e and 'JavaScript' in t, t)
+e, t, _ = call(B + '/bigsparse'); check('big page with almost no text carries a note, text kept', not e and 'Note: only' in t and 'Just a few words' in t, t)
+e, t, _ = call(B + '/midtext'); check('big page with a few hundred bytes of text (over 1%) gets no note', not e and 'Note: only' not in t and 'word word' in t, t)
 e, t, _ = call(B + '/json'); check('non-HTML is returned raw with a note', not e and 'cannot be simplified' in t and '"a": 1' in t, t)
 e, t, _ = call(B + '/page', tool_args={'max_length': 20}); check('paging: truncated note with start_index', not e and 'start_index of' in t, t)
 e, t, _ = call(B + '/page', tool_args={'max_length': 20, 'start_index': 10_000_000}); check('paging: past the end', 'No more content' in t, t)
@@ -173,6 +182,21 @@ e, t, _ = call(B + '/xcs', tool_args={'raw': True}); check('x-charset parameter 
 e, t, _ = call(B + '/qcs', tool_args={'raw': True}); check('charset inside a quoted parameter is ignored', 'café' in t, t)
 e, t, _ = call(B + '/lat2', tool_args={'raw': True}); check('quoted latin1 declaration', 'caf\u00e9' in t, t)
 e, t, _ = call(B + '/biglat', tool_args={'raw': True, 'max_length': 100, 'start_index': 6 * 1024 * 1024 - 100}); check('Latin-1 expansion does not truncate a 6 MiB body (last characters reachable, no marker)', not e and 'download truncated' not in t and '\u00e9' in t and 'No more content' not in t, t[-150:])
+# 8b. curl version gate and options rejected by an old curl
+old = TMP + '/oldbin'; os.makedirs(old)
+def stub(body):
+    open(old + '/curl', 'w').write('#!/bin/sh\n' + body + '\n'); os.chmod(old + '/curl', 0o755)
+OPTS = ('--allow-address', '127.0.0.1', '--ignore-robots-txt')
+stub('if [ "$2" = "--version" ]; then echo "curl 8.1.0 (x) libcurl/8.1.0"; exit 0; fi\nexit 2')
+e, t, _ = call(B + '/page', path=old, args=OPTS); check('curl that rejects our options gives a clear error', e and 'refused one of the options' in t, t)
+for ver, lib, want_refused in [('7.80.0', '7.80.0', True), ('7.58.0', '7.58.0', True), ('8.1.0', '7.58.0', True), ('7.81.0', '7.81.0', False), ('99999999999999999999999.1.0', '8.1.0', None), ('8', '8.1.0', True), ('8.invalid', '8.1.0', True)]:
+    stub('if [ "$2" = "--version" ]; then echo "curl %s (x) libcurl/%s"; exit 0; fi\nexit 2' % (ver, lib))
+    e, t, _ = call(B + '/page', path=old, args=OPTS)
+    if want_refused is None: check('absurd curl version does not crash the server', 'curl' in t or not e, t)
+    elif want_refused: check(f'curl {ver} / libcurl {lib} is refused before any request', e and ('too old' in t or 'libcurl older' in t or 'Cannot tell' in t), t)
+    else: check(f'curl {ver} / libcurl {lib} passes the version gate', 'refused one of the options' in t, t)
+stub('if [ "$2" = "--version" ]; then echo "curl 8.1.0 (x) libcurl/8.1.0"; exit 1; fi\nexit 2')
+e, t, _ = call(B + '/page', path=old, args=OPTS); check('failing curl --version is refused', e and 'Cannot tell' in t, t)
 # 9. curl missing
 e, t, _ = call(B + '/page', path='/nonexistent-dir'); check('missing curl gives a clear error', e and 'curl' in t, t)
 e, t, dt = call(B + '/slow', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'timeout_ms': 2000}); check('timeout_ms enforced', e and dt < 8 and 'Timed out' in t, (t[:100], dt))
