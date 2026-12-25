@@ -1,0 +1,33 @@
+held-out scoring: record the commit; score once
+== out/mcp-server-fetch
+id  type         split   js  recall noise struct   bytes  err
+r01  github       heldout      1.00   0.00  1.00    50630  
+r02  github       heldout      0.00   0.00  0.00     1300  
+r03  github       heldout      1.00   0.00  1.00    10609  
+r04  news_blog    heldout      0.50   0.00  0.00     3007  
+r05  news_blog    heldout      1.00    -    0.50     7088  
+r06  news_blog    heldout      1.00   0.00  1.00    26707  
+r07  news_blog    heldout      1.00    -    1.00    15308  
+r08  news_blog    heldout      1.00   0.00  0.50     7588  
+r09  news_blog    heldout      1.00    -    1.00    11895  
+r10  docs         heldout      1.00   0.00  1.00    43629  
+r11  docs         heldout      1.00   0.00  1.00    20616  
+r12  docs         heldout      1.00   0.00  1.00     8952  
+r13  docs         heldout      1.00   0.00  0.67     3158  
+r14  docs         heldout      1.00   0.00  0.75    14503  
+r15  forum_qa     heldout      1.00   0.00  1.00     2712  
+r16  forum_qa     heldout      1.00   0.00  1.00     2842  
+r17  non_english  heldout      1.00   0.00  1.00     7632  
+r18  non_english  heldout      1.00   0.00  0.00     5950  
+r19  non_english  heldout      0.75   0.00  0.50     2027  
+r20  non_english  heldout      0.00   0.00  0.00     3171  
+-- means over non-JS pages (n=20); JS pages (0) reported above only
+group         n  recall noise struct  median_bytes
+ALL                    20   0.86   0.00  0.70      7610
+heldout                20   0.86   0.00  0.70      7610
+h/docs                  5   1.00   0.00  0.88     14503
+h/forum_qa              2   1.00   0.00  1.00      2777
+h/github                3   0.67   0.00  0.67     10609
+h/news_blog             6   0.92   0.00  0.67      9742
+h/non_english           4   0.69   0.00  0.38      4560
+

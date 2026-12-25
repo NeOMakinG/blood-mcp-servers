@@ -77,3 +77,15 @@ Everything below was committed before any converter output for the round-2 pages
 Script history, for honesty: `select.py` was developed on 2026-12-25 and run about eight times before the final run. Sources were changed after those runs only because lists were empty or unusable (Wikinews feeds returned nothing, discuss.python.org is a round-1 site, PyPI project pages are almost empty, Wikipedia is a round-1 site) and because of review findings (feed parsing took the channel link, curl exit codes were ignored, the forum list was ordered by activity, a charset mis-detection filter). During those runs the people involved saw URLs, counts and skip reasons, never page text or converter output. The final run's time is `run_utc` in `selection_log.json`; the artifacts committed with the rules are that run's, and a quota check makes the script fail unless it finds 3 GitHub pages and 20 pages. The artifacts are final once pushed and are not to be replaced. Known limits of the selector, accepted: the registered domain is the last two host labels (`co.uk`-style suffixes are not special-cased) and the visible-word count is a regex estimate.
 
 Disclosed limits of round 2, stated before scoring: (a) the 300-word eligibility check splits on whitespace, so Japanese pages never qualified (all 7 NHK candidates were rejected); round 2 has no CJK coverage, and its four non-English pages are German (2), Spanish (1) and Italian (1); (b) the new per-page rule 3 would have passed round 1 (post-hoc, about 0.99 over 12 pages), so the change is not neutral for round 1's verdict, which stays no-go; (c) a near-empty output from ours gives a very small size ratio and so helps rule 3; rules 1 and 2 (recall) are what guard against lost content, and one GitHub file page (r03) is of the kind that failed in round 1.
+
+## Round 2 result (2026-12-25): rules 1-3 pass, GO (rule 4 re-measured on the real server before release)
+Converter at the round-1 commit (binary built from it; sha256 prefix 159d2d7c), 20 pages scored once, nobody looked at pages or outputs before scoring. Raw score files: `bench/fetch/results/round2/`.
+
+| (20 round-2 pages) | ours | baseline `mcp-server-fetch` | reference (informational) |
+|---|---|---|---|
+| mean recall | 0.96 | 0.86 | 0.84 |
+| mean noise | 0.00 | 0.00 | 0.00 |
+| mean structure | 0.92 | 0.70 | 0.58 |
+| median output bytes | 10,162 | 7,610 | 8,150 |
+
+Rule 1 pass (recall +0.10, noise 0, structure +0.22). Rule 2 pass (no type below; one page, r19, a German news article, at recall 0.25 against 1.0). Rule 3 (per-page median ratio on the 16 pages where the baseline's recall is 1.0) is 1.00, pass; the old median-of-sizes rule reads 1.34 and would have failed (informational). Rule 4 estimate from the git server of the same binary: 1.2 ms vs 401 ms start to `tools/list`, 1.1 vs 83.3 MB per-session USS; it is re-measured on the real fetch server and the server is not released if it misses.
