@@ -1,0 +1,256 @@
+{
+ "run_utc": "2026-12-25T01:55:39Z",
+ "excluded_sites": [
+  "danluu.com",
+  "discourse.org",
+  "github.com",
+  "joelonsoftware.com",
+  "jvns.ca",
+  "lwn.net",
+  "man7.org",
+  "mozilla.org",
+  "paulgraham.com",
+  "python.org",
+  "rfc-editor.org",
+  "rust-lang.org",
+  "stripe.com",
+  "todomvc.com",
+  "w3schools.com",
+  "wikipedia.org",
+  "ycombinator.com"
+ ],
+ "log": [
+  {
+   "url": "https://gist.github.com/abalashov/8d0dcc9f036381b235c0e229541b78c0",
+   "cat": "news_blog",
+   "skip": "excluded round-1 site"
+  },
+  {
+   "url": "https://www.reuters.com/world/dutch-court-orders-meta-halt-sales-smart-glasses-netherlands-2026-12-24/",
+   "cat": "news_blog",
+   "skip": "status 401 type text/html;charset=utf-8"
+  },
+  {
+   "cat": "news_blog",
+   "wanted": 6,
+   "got": 6
+  },
+  {
+   "url": "https://docs.rs/hashbrown/latest/hashbrown/",
+   "cat": "docs",
+   "skip": "too small (14485 bytes, 244 words)"
+  },
+  {
+   "url": "https://docs.rs/rand/latest/rand/",
+   "cat": "docs",
+   "skip": "JS shell or fewer than 2 must snippets"
+  },
+  {
+   "cat": "docs",
+   "wanted": 5,
+   "got": 5
+  },
+  {
+   "cat": "forum_qa",
+   "wanted": 2,
+   "got": 2
+  },
+  {
+   "cat": "non_english",
+   "feed": "de",
+   "returncode": 0,
+   "bytes": 198780,
+   "candidates": 150
+  },
+  {
+   "cat": "non_english",
+   "lang": "de",
+   "got": 1
+  },
+  {
+   "cat": "non_english",
+   "feed": "fr",
+   "returncode": 0,
+   "bytes": 22137,
+   "candidates": 16
+  },
+  {
+   "url": "https://www.lemonde.fr/le-monde-des-religions/article/2026/12/24/alain-cabantous-historien-des-imperatifs-religieux-d-hier-aux-injonctions-societales-aujourd-hui-noel-n-a-jamais-ete-une-fete-apaisee_6825121_6038514.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/live/2026/12/24/en-direct-guerre-en-ukraine-l-ukraine-celebre-un-cinquieme-noel-en-temps-de-guerre-au-c-ur-d-un-cessez-le-feu-provisoire-globalement-respecte_6823647_3210.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/economie/article/2026/12/24/la-difficulte-de-surveiller-l-ia-suscite-une-nouvelle-vague-d-inquietudes-la-technologie-va-trop-vite_6825120_3234.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/planete/article/2026/12/24/episode-el-nino-on-va-vers-un-etat-de-fusion-permanent-entre-la-crise-climatique-et-toutes-les-autres-crises_6825041_3244.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/agression-raciste-a-lisieux-un-homme-en-detention-provisoire-soupconne-d-avoir-voulu-percuter-trois-enfants-noirs-avec-sa-voiture_6825093_3224.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/afrique/article/2026/12/24/au-maroc-le-mariage-des-mineures-persiste-tandis-que-la-reforme-du-code-de-la-famille-se-fait-attendre_6825111_3212.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/pixels/article/2026/12/24/le-ministere-de-l-interieur-vise-par-deux-piratages-dont-un-effectue-dans-le-but-de-servir-les-interets-d-une-puissance-etrangere_6825123_4408996.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/article/2026/12/24/donald-trump-dit-qu-il-decidera-dans-les-prochaines-semaines-d-une-eventuelle-intervention-militaire-des-etats-unis-contre-cuba_6825126_3210.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/planete/article/2026/12/25/en-polynesie-la-depression-tropicale-zita-a-engendre-des-degats-materiels-sans-faire-de-victime-ni-de-blesse_6825130_3244.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/bebes-defenestres-a-pantin-l-une-des-jumelles-est-morte-un-homme-a-ete-place-en-garde-a-vue_6825063_3224.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/violences-sexuelles-dans-le-periscolaire-a-paris-un-animateur-poursuivi-pour-viol-sur-mineur-remis-en-liberte-sous-bracelet-electronique_6825117_3224.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/economie/article/2026/12/24/le-bhv-marais-et-son-antenne-de-parly-2-vont-definitivement-fermer-leurs-portes-le-27-decembre-au-soir_6825127_3234.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sciences/article/2026/12/24/deux-astronautes-sortent-de-l-iss-pour-y-effectuer-des-reparations_6825110_1650684.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/article/2026/12/24/aux-etats-unis-les-fetes-de-noel-perturbees-par-de-fortes-pluies-de-la-neige-et-du-blizzard_6825103_3210.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sante/article/2026/12/24/cancer-du-pancreas-emmanuel-macron-annonce-un-accord-pour-un-acces-accelere-au-medicament-rasonque-en-france_6825113_1651302.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sport/article/2026/12/24/avec-l-arrivee-d-une-franchise-nba-las-vegas-naguere-infrequentable-s-impose-un-peu-plus-comme-le-nouvel-eldorado-du-sport-americain_6825102_3242.html",
+   "cat": "non_english",
+   "skip": "status 402 type text/html"
+  },
+  {
+   "cat": "non_english",
+   "lang": "fr",
+   "got": 0
+  },
+  {
+   "cat": "non_english",
+   "feed": "ja",
+   "returncode": 0,
+   "bytes": 4990,
+   "candidates": 7
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97287",
+   "cat": "non_english",
+   "skip": "too small (371172 bytes, 177 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97284",
+   "cat": "non_english",
+   "skip": "too small (371961 bytes, 173 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97272",
+   "cat": "non_english",
+   "skip": "too small (371805 bytes, 170 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97288",
+   "cat": "non_english",
+   "skip": "too small (370977 bytes, 175 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97270",
+   "cat": "non_english",
+   "skip": "too small (371431 bytes, 168 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97285",
+   "cat": "non_english",
+   "skip": "too small (374550 bytes, 185 words)"
+  },
+  {
+   "url": "https://news.web.nhk/newsweb/na/nd-20261225de97273",
+   "cat": "non_english",
+   "skip": "too small (370696 bytes, 176 words)"
+  },
+  {
+   "cat": "non_english",
+   "lang": "ja",
+   "got": 0
+  },
+  {
+   "cat": "non_english",
+   "feed": "es",
+   "returncode": 0,
+   "bytes": 60813,
+   "candidates": 21
+  },
+  {
+   "cat": "non_english",
+   "lang": "es",
+   "got": 1
+  },
+  {
+   "cat": "non_english",
+   "feed": "de2",
+   "returncode": 0,
+   "bytes": 32063,
+   "candidates": 30
+  },
+  {
+   "url": "https://www.spiegel.de/ausland/demokratische-republik-kongo-mindestens-115-tote-nach-ueberschwemmungen-in-kinshasa-a-66fc7987-4cc2-4318-b0e7-d1aec99c0057#ref=rss",
+   "cat": "non_english",
+   "skip": "snippets show a charset mis-detection (mojibake)"
+  },
+  {
+   "cat": "non_english",
+   "lang": "de2",
+   "got": 1
+  },
+  {
+   "cat": "non_english",
+   "feed": "it",
+   "returncode": 0,
+   "bytes": 25956,
+   "candidates": 39
+  },
+  {
+   "url": "https://www.ansa.it/canale_scienza/notizie/spazio_astronomia/2026/12/24/natale-con-la-superluna-piu-grandee-spettacolare-dal-2018-_864a169c-6a7d-478c-a436-81b1a8a02b30.html",
+   "cat": "non_english",
+   "skip": "JS shell or fewer than 2 must snippets"
+  },
+  {
+   "cat": "non_english",
+   "lang": "it",
+   "got": 1
+  }
+ ]
+}

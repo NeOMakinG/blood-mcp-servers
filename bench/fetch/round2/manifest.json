@@ -1,0 +1,849 @@
+{
+ "meta": {
+  "generated_by": "tools/truth_gen.py (lxml plain parse; no converter output used)",
+  "rules": {
+   "region": "first <main>, else first [role=main], else all top-level <article>, else <body>",
+   "dropped": "script, style, noscript, template, nav, footer, aside, header, plus elements whose class/id contains nav|menu|footer|sidebar|cookie|banner|comment-form (and *editsection* spans)",
+   "blocks": "leaf p/li/td/th, h1-h4, pre; >=8 whitespace words (>=40 chars when the main text is mostly CJK); blocks after a heading matching references|external links|see also|notes|further reading|bibliography are skipped until the next heading of the same or higher level",
+   "must": "4 verbatim 6-12 word windows (24-32 characters for CJK pages), one at each of 15%, 40%, 65%, 80% of the block list; window within a block chosen by sha256 of url+block text; windows never contain sup/sub text or backslash/pipe; empty for JS-dependent pages",
+   "noise": "3 verbatim strings (6-70 chars) from leaf-ish elements inside nav/footer/aside/header/cookie/sidebar-like elements, at 15%, 50%, 85% of the candidate list, absent from main text; null if fewer than 3 usable",
+   "structure": "at most 4 of: heading (h1-h4 text+level), link (a in main p/li/td: text+href), code (first line of a pre), table (first row cells of a simple table), list (first <=10 words of a leaf li); if all 5 apply one is dropped by sha256(url)",
+   "js_dependent": "amended: main-region visible text < 300 words AND the saved HTML has an app-root shell signature (an empty container with id root/app/__next/__nuxt/react-root or class root/app/todoapp, or a short <noscript> asking to enable JavaScript); only then flagged (no rendered check available); must is empty for these, they are report-only. A short page without such a signature is scored normally.",
+   "must_exclusions": "none in round 2 (no page-specific exclusions)",
+   "cjk_exception": "pages whose main text is mostly CJK (ja.wikipedia, page 26) use 24-32 character windows instead of 6-12 words (Japanese has no word spaces) and need >=40 characters per block instead of >=8 words; the exclusions above still apply",
+   "noise_scope": "noise strings come only from page-level nav/footer/aside/header/cookie/sidebar elements, never from such elements nested inside article/main/blockquote/[role=main] or inside the chosen region; each string is the full text of a single leaf element (no child elements), so never fused across elements; it must not occur anywhere in the main-region visible text (before dropping, link text included) or in the title",
+   "known_limits": "none recorded; round 1 limits do not apply",
+   "split": "Round 2: every page is held-out; there is no dev split."
+  },
+  "split": "Round 2: every page is held-out (no dev split); scored once."
+ },
+ "pages": [
+  {
+   "id": "r01",
+   "url": "https://github.com/codecrafters-io/build-your-own-x",
+   "type": "github",
+   "status": 200,
+   "sha256": "975b6a8ddc7b01047a9a39137981276b699df89e5c58fc1cc768fae006f3d37e",
+   "bytes": 451967,
+   "main_words": 3374,
+   "js_dependent": false,
+   "must": [
+    "to make a responsive telegram bot",
+    "Engine using Java - Full Course for Beginners [video]",
+    "Code: Build Your Own Compiler From",
+    "From NAND to Tetris: Building a Modern Computer From First Principles"
+   ],
+   "noise": [
+    "Cloud development environments",
+    "Manufacturing",
+    "Sign up"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Build your own Emulator / Virtual Machine",
+     "level": 4
+    },
+    {
+     "type": "link",
+     "text": "C: Kernel 101 – Let’s write a Kernel",
+     "href": "https://arjunsreedharan.org/post/82710718100/kernel-101-lets-write-a-kernel"
+    },
+    {
+     "type": "list",
+     "text": "Python: Generate Music using LSTM Neural Network in Keras"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r02",
+   "url": "https://github.com/sindresorhus/awesome/issues/2242",
+   "type": "github",
+   "status": 200,
+   "sha256": "f025fda80a39e90b298a74cb93e8d1de0d3d389442b3329a1d1ae957a1c31503",
+   "bytes": 543839,
+   "main_words": 1212,
+   "js_dependent": false,
+   "must": [
+    "to please consider adding the [Reticulum",
+    "persist in localStorage; the FULL offline bundle",
+    "first, falls back to local automatically, and labels",
+    "this email directly, view it on GitHub"
+   ],
+   "noise": [
+    "Secure",
+    "Manufacturing",
+    "Pricing"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "315 remaining items",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Awesome Multi-Agent IDEs",
+     "href": "https://github.com/Ghosts/awesome-multi-agent-ides"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r03",
+   "url": "https://github.com/morluto/rea/blob/main/README.md",
+   "type": "github",
+   "status": 200,
+   "sha256": "ba0703a2ec0d8dfc795df5cf763f2748e3e2ac075aeee0c06507088811545016",
+   "bytes": 290044,
+   "main_words": 1102,
+   "js_dependent": false,
+   "must": [
+    "a trusted folder outside the project you plan",
+    "challenge, turn them into equations, and confirm the flag",
+    "the website's worked guides. For exact options, prerequisites and result",
+    "ask questions and share what you're"
+   ],
+   "noise": [
+    "Cloud development environments",
+    "Financial services",
+    "GitHub Universe"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Dinosaur game: change how fast it runs",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Read the case study",
+     "href": "https://rea.tools/showcase/notion/"
+    },
+    {
+     "type": "code",
+     "text": "npx rea-agents setup"
+    },
+    {
+     "type": "list",
+     "text": "MCP contracts and agent prompts: tool results, sessions and guided"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r04",
+   "url": "https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "29ad35251715cf834b2d16d0996f0d0a24de755b365ac1a128d82b63110122df",
+   "bytes": 144768,
+   "main_words": 653,
+   "js_dependent": false,
+   "must": [
+    "is looking to coalesce in Washington ahead",
+    "that may still have a stake in the outcome, like free-speech organizations.",
+    "on Capitol Hill. Vice President JD Vance reportedly cited Huang’s support",
+    "itself: “You don’t really regulate math,"
+   ],
+   "noise": [
+    "Africa",
+    "Email Briefings",
+    "Riyadh"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "The Scoop",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "antidote to consolidation of power",
+     "href": "https://x.com/skupor/status/2135374328162132462"
+    },
+    {
+     "type": "list",
+     "text": "Democrats are gearing up to regulate AI, but appear to"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r05",
+   "url": "https://www.openwall.com/lists/oss-security/2026/12/24/12",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "76925f08c91523e0964a67c11d3449d015f7c9b20899799ecc7702f6891619ea",
+   "bytes": 9802,
+   "main_words": 821,
+   "js_dependent": false,
+   "must": [
+    "check out these guidelines on proper formatting of your messages.",
+    "Unknown named period on line %d, skipping\",",
+    "error message, a \"mailer command\" is created using the contents",
+    "string $ sed 's/AAAAAAABKCDX8ts7Ik86X-Q2VTTTxku_iT9TKb6r1pjTxl-5OWTQHS91c3Ivc2Jpbi9hbmFjcm9u/AAAAAAABKCAteHCmFbxGPKNoj1djcewkj_6tY9JMpsJ5U8Px_EUXNi91c3Ivc2Jpbi9hbmFjcm9u/' anacron > anacron.patch $ chmod +x"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "link",
+     "text": "https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=1120956",
+     "href": "https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=1120956"
+    },
+    {
+     "type": "code",
+     "text": "Message-ID: <CAHe7fjLt4GbuJA3_iifaV3HcXJ7fZVisknayqD_0VQ5Doa+E_A@mail.gmail.com>"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r06",
+   "url": "https://calif.io/research/airdrop",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "9309b473f00b2e3cf83ac9d50ef750b4b720c8e99461ef300c58d2445b0fe3e2",
+   "bytes": 80429,
+   "main_words": 4038,
+   "js_dependent": false,
+   "must": [
+    "Most of that was waiting for the",
+    "<string>(SHA-256 of an email address, 64",
+    "name. The receiver only compares the account. We took the",
+    "realise what this means. If one of your devices is"
+   ],
+   "noise": [
+    "The Crew",
+    "Signal: Calif.10",
+    "Due Diligence"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "AirDrop's idea of who you are",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "coreTLS",
+     "href": "https://github.com/apple-oss-distributions/coreTLS"
+    },
+    {
+     "type": "code",
+     "text": "__Require_Quiet(tbsCert.serialNum.data != NULL &&"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Certificate damage",
+      "Apple Security validation"
+     ]
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r07",
+   "url": "https://www.jeffgeerling.com/blog/2026/thelio-astra-hackintosh-with-amd-gpu/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "661a06263b555a4f4f291de841e3590c9ce886147b004b36fade831e9aed6199",
+   "bytes": 27474,
+   "main_words": 1850,
+   "js_dependent": false,
+   "must": [
+    "in all scenarios. (Below is a preview",
+    "or Project Malum, and adds support for any Polaris-class card, at",
+    "indicated, under #5) Raspberry Pi Debug Probe",
+    "cases where I think this setup"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "CPU Benchmarks",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Windows",
+     "href": "https://www.jeffgeerling.com/blog/2025/system76-built-fastest-windows-arm-pc/"
+    },
+    {
+     "type": "list",
+     "text": "Experimenting with 126 Arm cores and 128 lanes of PCIe"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r08",
+   "url": "https://www.astralcodexten.com/p/the-hard-problem-of-consciousness",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "19ac9d042c98f54884af8bef6b6f813b81c4a2eb5347a6fd535e5154bdcb457f",
+   "bytes": 164571,
+   "main_words": 931,
+   "js_dependent": false,
+   "must": [
+    "unfortunately seems to have passed away",
+    "would go some way to explaining why people’s",
+    "didn’t matter either. There was no effect",
+    "People who thought LLMs were conscious were"
+   ],
+   "noise": [
+    "Sign in",
+    "Get the app",
+    "podcasting,"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "650 Comments",
+     "level": 4
+    },
+    {
+     "type": "link",
+     "text": "the ACX Survey",
+     "href": "https://www.astralcodexten.com/p/acx-survey-results-2026"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r09",
+   "url": "https://arjunbajaj.com/roc-is-sans-io/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "552025f3c1a97bdb81e38834d97873ff0ddaa3a06cb128c2dc4262dcfc41b08c",
+   "bytes": 62679,
+   "main_words": 1718,
+   "js_dependent": false,
+   "must": [
+    "Time.sleep_ms!(1000) or Tcp.connect!(). To do this, your platform needs to provide those",
+    "you pass an IO interface to functions that need it.",
+    "this into a microroc project to add support for more microcontrollers,",
+    "keyword which can manually crash the"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Roc on Microcontrollers",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "platform",
+     "href": "https://www.roc-lang.org/tutorial/#platforms"
+    },
+    {
+     "type": "code",
+     "text": "Crossing := [].{"
+    },
+    {
+     "type": "list",
+     "text": "can have a much smaller surface area"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r10",
+   "url": "https://docs.rs/syn/latest/syn/",
+   "type": "docs",
+   "status": 200,
+   "sha256": "b31fc47042f65aa44da22d361c4b0720d5a38436009114a7394588587ee0c7ca",
+   "bytes": 99956,
+   "main_words": 3739,
+   "js_dependent": false,
+   "must": [
+    "Build the output, possibly using quasi-quotation",
+    "Maister discusses debugging in more detail: Debugging",
+    "releases of the Rust language, such as ItemTrait, contain a",
+    "Syn’s ToTokens implementations or through any other library, as it"
+   ],
+   "noise": [
+    "syn-3.0.10",
+    "Rust by Example",
+    "Sections"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "§Spans and error reporting",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "cargo expand",
+     "href": "https://github.com/dtolnay/cargo-expand"
+    },
+    {
+     "type": "code",
+     "text": "#[derive(HeapSize)]"
+    },
+    {
+     "type": "list",
+     "text": "visit — Trait for traversing a syntax tree."
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r11",
+   "url": "https://docs.rs/getrandom/latest/getrandom/",
+   "type": "docs",
+   "status": 200,
+   "sha256": "71888ffbeccca19166585fb1862a9cf491b304ea6b83e7983e63b4618f4393c5",
+   "bytes": 41568,
+   "main_words": 1814,
+   "js_dependent": false,
+   "must": [
+    "include support for these targets in the",
+    "macro, i.e. arm, aarch64, loongarch64, riscv32, riscv64, s390x, x86,",
+    "crate generally supports the same operating system and platform versions that the",
+    "avoid returning low-entropy bytes, we first poll /dev/random"
+   ],
+   "noise": [
+    "getrandom-0.4.4",
+    "Rust by Example",
+    "Sections"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "§Custom backend",
+     "level": 4
+    },
+    {
+     "type": "link",
+     "text": "/dev/urandom",
+     "href": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/dev_random.html"
+    },
+    {
+     "type": "code",
+     "text": "RUSTFLAGS='--cfg getrandom_backend=\"linux_getrandom\"' cargo build"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Target",
+      "Target Triple",
+      "Implementation"
+     ]
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r12",
+   "url": "https://docs.rs/bitflags/latest/bitflags/",
+   "type": "docs",
+   "status": 200,
+   "sha256": "c4daa864a017be0155ba16585b5f02f6c8157bdab639213a3d14e53977098a74",
+   "bytes": 27114,
+   "main_words": 1146,
+   "js_dependent": false,
+   "must": [
+    "Support deriving bytemuck traits on generated flags types.",
+    "use it to generate methods. This can be useful if",
+    "are repeated in these docs where appropriate, but",
+    "a flag you define are called known"
+   ],
+   "noise": [
+    "bitflags-2.13.2",
+    "Standard Library API Reference",
+    "Sections"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "§Custom derives",
+     "level": 4
+    },
+    {
+     "type": "link",
+     "text": "Flags",
+     "href": "trait.Flags.html"
+    },
+    {
+     "type": "code",
+     "text": "#[derive(SomeTrait)]"
+    },
+    {
+     "type": "list",
+     "text": "Bits type: A type that defines a fixed number of"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r13",
+   "url": "https://docs.rs/rand_core/latest/rand_core/",
+   "type": "docs",
+   "status": 200,
+   "sha256": "2f23cf700f62353960a97488d9d26ccb1c4c28e2f7fbdbed5f98f8a505c490bc",
+   "bytes": 16350,
+   "main_words": 196,
+   "js_dependent": false,
+   "must": [
+    "a collection of traits used by implementations of Random Number Generation (RNG)",
+    "that the traits focus solely on the core RNG",
+    "helper utilities that assist with the",
+    "the rand crate, which offers more advanced"
+   ],
+   "noise": [
+    "Platform",
+    "Rust by Example",
+    "Sections"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Type Aliases§",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Apache License, Version 2.0",
+     "href": "http://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+     "type": "list",
+     "text": "MIT license"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r14",
+   "url": "https://docs.rs/base64/latest/base64/",
+   "type": "docs",
+   "status": 200,
+   "sha256": "56e13e5abab23fc21b54207a4cd9bffd6b5fe4838eee284735c92d1b088c31be",
+   "bytes": 35137,
+   "main_words": 1041,
+   "js_dependent": false,
+   "must": [
+    "STANDARD engine, which is also available in the prelude module",
+    "regardless of input length. But the = padding characters",
+    "also allows for constant-space validity checking of encoded",
+    "the allocating APIs (e.g. Engine::encode, Engine::decode) in a no_std build."
+   ],
+   "noise": [
+    "base64-0.23.1",
+    "Standard Library API Reference",
+    "Sections"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "§Padding characters",
+     "level": 4
+    },
+    {
+     "type": "code",
+     "text": "use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine as _};"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Method",
+      "Output",
+      "Allocates memory"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "std (default): enables std::io integration, std::error::Error impls, and heap allocation."
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r15",
+   "url": "https://discourse.ubuntu.com/t/audio-interface-multi-track-recording/93582",
+   "type": "forum_qa",
+   "status": 200,
+   "sha256": "070e37460b0db4b4af2bea9991ca6f45c75fd63c28e703cd9750496b08a3ee5b",
+   "bytes": 27704,
+   "main_words": 382,
+   "js_dependent": false,
+   "must": [
+    "to find any kind of basic how-to to set up the scarlett",
+    "how to use it with QasMixer, already",
+    "and qjackctl, install ubuntustudio-pipewire-config and pavucontrol, and",
+    "it’s still silent, show me wpctl status"
+   ],
+   "noise": [
+    "Guidelines",
+    "Privacy Policy",
+    "Legal information"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Ubuntu Version",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Ubuntu Studio Installer",
+     "href": "https://www.ubuntustudio.org/help/ubuntu-studio-installer/"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r16",
+   "url": "https://discourse.ubuntu.com/t/new-ubuntu-studio-website-is-live-at-ubuntustudio-org/93562",
+   "type": "forum_qa",
+   "status": 200,
+   "sha256": "c2d608a583dfeb67b10a71f77e6c786dfb6bb9050971c38b181d563eef45079a",
+   "bytes": 26217,
+   "main_words": 395,
+   "js_dependent": false,
+   "must": [
+    "new Ubuntu Studio website is now",
+    "built together with the community - we have already started refreshing the",
+    "desktop and mobile, and tell us both what",
+    "everyone who helped get the repo"
+   ],
+   "noise": [
+    "Guidelines",
+    "Privacy Policy",
+    "Legal information"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "New Ubuntu Studio Website is Live at ubuntustudio.org",
+     "level": 1
+    },
+    {
+     "type": "link",
+     "text": "Development section",
+     "href": "https://www.ubuntustudio.org/get-involved/development/"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r17",
+   "url": "https://www.heise.de/hintergrund/Zenith-VR-Was-aus-der-45-Millionen-Dollar-Wette-auf-das-Metaverse-wurde-11565062.html?wt_mc=rss.red.ho.ho.atom.beitrag.beitrag",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "056cff7f19ea980753d87f0dfe8d3b038c82b502ae14e670f468d0da5ae167bb",
+   "bytes": 242635,
+   "main_words": 1373,
+   "js_dependent": false,
+   "must": [
+    "wie schwer es sein kann, genügend",
+    "für einen befristeten Test ausgewählt wird, dürfte schließlich deutlich intensiver und",
+    "konnte das Spiel nicht mit den Erwartungen der Nutzer mithalten.",
+    "ohne Erfolg. 136 Tage später kündigte Ramen schließlich"
+   ],
+   "noise": [
+    "heise autos",
+    "Security",
+    "Verträge kündigen"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Empfohlener redaktioneller Inhalt",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Datenschutzerklärung",
+     "href": "https://www.heise.de/Datenschutzerklaerung-der-Heise-Medien-GmbH-Co-KG-4860.html"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r18",
+   "url": "https://elpais.com/sociedad/2020/02/27/actualidad/1582795523_075914.html#?ref=rss&format=simple&link=link",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "809754a736744812860176d05ea51ee8c17ef0c107e5c64f96936b04413d6d7e",
+   "bytes": 403572,
+   "main_words": 1114,
+   "js_dependent": false,
+   "must": [
+    "Valencia, según ha confirmado este departamento en su",
+    "facilitó el lunes Sanidad y el club de",
+    "oscila entre los dos y los 14 días. Durante",
+    "el inicio de la crisis. Dos de ellas fueron dadas de alta."
+   ],
+   "noise": [
+    "LGTBIQ+",
+    "Tribunas",
+    "Gastro"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Archivado En",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Comunidad Valenciana",
+     "href": "/noticias/comunidad-valenciana/#?rel=arch"
+    },
+    {
+     "type": "list",
+     "text": "Comunidad Valenciana"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r19",
+   "url": "https://www.spiegel.de/psychologie/zuversicht-in-krisenzeiten-die-welt-ist-schlecht-na-und-a-c3e102c0-550d-45a1-ad1b-72ab6683f62f#ref=rss",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "205787b3590359e32d55eff01eea9be7bd9b73935b6e7e4562635ad7e0db465f",
+   "bytes": 581129,
+   "main_words": 453,
+   "js_dependent": false,
+   "must": [
+    "haben bereits ein Print-Abo? Hier rabattiert",
+    "erstellt mit KI. Mehr Informationen dazu hier.",
+    "allen Artikeln in der App und auf SPIEGEL.de",
+    "Stunden vor Ablauf verlängert sich das Abo"
+   ],
+   "noise": [
+    "Viererkette",
+    "Reisewelt",
+    "Teilnahmebedingungen"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Jetzt Artikel freischalten",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Für 2,99 € pro Woche testen",
+     "href": "https://abo.spiegel.de/microsites/pl/pl-12-mbz?requestAccessToken=true&sara_icid=targ_upd_4OufjXLjXRbcwGLDfeR3haLAW6aWzK&targetUrl=https%3A%2F%2Fwww.spiegel.de%2Fpsychologie%2Fzuversicht-in-krisenzeiten-die-welt-ist-schlecht-na-und-a-c3e102c0-550d-45a1-ad1b-72ab6683f62f"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "r20",
+   "url": "https://www.ansa.it/sito/notizie/sport/tennis/2026/12/24/tennis-sinner-buon-natale-a-tutti-ci-vediamo-in-campo-nel-2027_ed9a391c-fc7a-4062-b4cc-a75ba695d1b8.html",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "0f8bb43c2879fdf36abee1ee7d842c78f0a8c0c29631359a9d3892588e33467e",
+   "bytes": 602985,
+   "main_words": 775,
+   "js_dependent": false,
+   "must": [
+    "Misty a Bird a Jersey Boys, il legame di Eastwood",
+    "della nuova fiction Rai 'Annabella Abbondante'",
+    "gara il 17 gennaio a Cortina, vi",
+    "fuori dal mio corpo, salvato da"
+   ],
+   "noise": [
+    "Viaggi",
+    "Box Office",
+    "Valle d’Aosta"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Le mostre di Natale, da Hayez a Banksy e Stampone",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Facebook",
+     "href": "https://www.facebook.com/sharer/sharer.php?u=/sito/notizie/sport/tennis/2026/12/24/tennis-sinner-buon-natale-a-tutti-ci-vediamo-in-campo-nel-2027_ed9a391c-fc7a-4062-b4cc-a75ba695d1b8.html"
+    },
+    {
+     "type": "list",
+     "text": "Copia Link"
+    }
+   ],
+   "split": "heldout"
+  }
+ ],
+ "blocked": [
+  {
+   "url": "https://www.reuters.com/world/dutch-court-orders-meta-halt-sales-smart-glasses-netherlands-2026-12-24/",
+   "reason": "status 401 type text/html;charset=utf-8"
+  },
+  {
+   "url": "https://www.lemonde.fr/le-monde-des-religions/article/2026/12/24/alain-cabantous-historien-des-imperatifs-religieux-d-hier-aux-injonctions-societales-aujourd-hui-noel-n-a-jamais-ete-une-fete-apaisee_6825121_6038514.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/live/2026/12/24/en-direct-guerre-en-ukraine-l-ukraine-celebre-un-cinquieme-noel-en-temps-de-guerre-au-c-ur-d-un-cessez-le-feu-provisoire-globalement-respecte_6823647_3210.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/economie/article/2026/12/24/la-difficulte-de-surveiller-l-ia-suscite-une-nouvelle-vague-d-inquietudes-la-technologie-va-trop-vite_6825120_3234.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/planete/article/2026/12/24/episode-el-nino-on-va-vers-un-etat-de-fusion-permanent-entre-la-crise-climatique-et-toutes-les-autres-crises_6825041_3244.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/agression-raciste-a-lisieux-un-homme-en-detention-provisoire-soupconne-d-avoir-voulu-percuter-trois-enfants-noirs-avec-sa-voiture_6825093_3224.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/afrique/article/2026/12/24/au-maroc-le-mariage-des-mineures-persiste-tandis-que-la-reforme-du-code-de-la-famille-se-fait-attendre_6825111_3212.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/pixels/article/2026/12/24/le-ministere-de-l-interieur-vise-par-deux-piratages-dont-un-effectue-dans-le-but-de-servir-les-interets-d-une-puissance-etrangere_6825123_4408996.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/article/2026/12/24/donald-trump-dit-qu-il-decidera-dans-les-prochaines-semaines-d-une-eventuelle-intervention-militaire-des-etats-unis-contre-cuba_6825126_3210.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/planete/article/2026/12/25/en-polynesie-la-depression-tropicale-zita-a-engendre-des-degats-materiels-sans-faire-de-victime-ni-de-blesse_6825130_3244.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/bebes-defenestres-a-pantin-l-une-des-jumelles-est-morte-un-homme-a-ete-place-en-garde-a-vue_6825063_3224.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/societe/article/2026/12/24/violences-sexuelles-dans-le-periscolaire-a-paris-un-animateur-poursuivi-pour-viol-sur-mineur-remis-en-liberte-sous-bracelet-electronique_6825117_3224.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/economie/article/2026/12/24/le-bhv-marais-et-son-antenne-de-parly-2-vont-definitivement-fermer-leurs-portes-le-27-decembre-au-soir_6825127_3234.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sciences/article/2026/12/24/deux-astronautes-sortent-de-l-iss-pour-y-effectuer-des-reparations_6825110_1650684.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/international/article/2026/12/24/aux-etats-unis-les-fetes-de-noel-perturbees-par-de-fortes-pluies-de-la-neige-et-du-blizzard_6825103_3210.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sante/article/2026/12/24/cancer-du-pancreas-emmanuel-macron-annonce-un-accord-pour-un-acces-accelere-au-medicament-rasonque-en-france_6825113_1651302.html",
+   "reason": "status 402 type text/html"
+  },
+  {
+   "url": "https://www.lemonde.fr/sport/article/2026/12/24/avec-l-arrivee-d-une-franchise-nba-las-vegas-naguere-infrequentable-s-impose-un-peu-plus-comme-le-nouvel-eldorado-du-sport-americain_6825102_3242.html",
+   "reason": "status 402 type text/html"
+  }
+ ]
+}

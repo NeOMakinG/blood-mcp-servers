@@ -140,7 +140,7 @@ def report(name, rows):
     if js: print('JS pages (report only): ' + ', '.join(f"{r['id']}(noise={f(r['noi']).strip()},bytes={r['size']})" for r in js))
     print()
 
-def go(rows, base):
+def go(rows, base, perpage=False):
     ho = lambda rs: [r for r in rs if r['split'] == 'heldout' and not r['js']]
     X, B = ho(rows), ho(base)
     if not X: print('-- go-rule: no held-out pages in this selection\n'); return
@@ -159,8 +159,14 @@ def go(rows, base):
     print(f"2 types/pages: types >0.25 below: {[(t, round(x, 2), round(b, 2)) for t, x, b in bad_types] or 'none'}; pages >=0.5 below: {len(big)} {big} (max 2) -> {'PASS' if r2 else 'FAIL'}")
     if ab['size'] == 0: ratio = 1.0 if ax['size'] == 0 else float('inf')
     else: ratio = ax['size'] / ab['size']
-    r3 = ratio <= 1.25 + EPS
-    print(f"3 size: median {ax['size']:.0f} vs {ab['size']:.0f} bytes, ratio {ratio:.2f} (max 1.25; failed/empty pages included) -> {'PASS' if r3 else 'FAIL'}")
+    r3_old = ratio <= 1.25 + EPS
+    # round-2 size rule: median over pages of (our bytes / baseline bytes), only pages where the baseline's recall is 1.0
+    pr = sorted(r['size'] / bx[r['id']]['size'] for r in X if bx[r['id']]['rec'] == 1.0 and bx[r['id']]['size'] > 0)
+    pmed = (pr[len(pr) // 2] if len(pr) % 2 else (pr[len(pr) // 2 - 1] + pr[len(pr) // 2]) / 2) if pr else float('inf')
+    r3_new = pmed <= 1.25 + EPS
+    print(f"3a size (old rule: median of sizes ratio): median {ax['size']:.0f} vs {ab['size']:.0f} bytes, ratio {ratio:.2f} (max 1.25) -> {'PASS' if r3_old else 'FAIL'}{'' if not perpage else ' (informational)'}")
+    print(f"3b size (per-page median ratio, baseline recall 1.0, n={len(pr)}): {pmed:.2f} (max 1.25) -> {'PASS' if r3_new else 'FAIL'}{'' if perpage else ' (informational)'}")
+    r3 = r3_new if perpage else r3_old
     print('4 performance: not measurable here (needs the running spike)')
     print(f"rules 1-3: {'ALL PASS' if r1 and r2 and r3 else 'FAIL'}\n")
 
@@ -169,6 +175,7 @@ def main():
     ap.add_argument('outdirs', nargs='+', metavar='OUTDIR', help='directories with NN.md converter outputs')
     ap.add_argument('--baseline', metavar='OUTDIR', help='baseline outputs; enables the go-rule evaluation (rules 1-3) of each OUTDIR vs baseline')
     ap.add_argument('--manifest', default=os.path.join(HERE, 'manifest.json'), help='manifest path (default: manifest.json next to this script)')
+    ap.add_argument('--rule3', choices=['median-of-sizes', 'per-page'], default='median-of-sizes', help='size rule used for the verdict (round 1: median-of-sizes; round 2: per-page); both are always printed')
     ap.add_argument('--split', choices=['dev', 'heldout', 'all'], default='dev', help='pages to score (default: dev)')
     a = ap.parse_args()
     if a.split != 'dev': print('held-out scoring: record the commit; score once')
@@ -176,6 +183,6 @@ def main():
     brows = run(a.baseline, man, a.split, required=True) if a.baseline else None
     for d in a.outdirs:
         rows = run(d, man, a.split); report(d, rows)
-        if brows is not None and os.path.abspath(d) != os.path.abspath(a.baseline): go(rows, brows)
+        if brows is not None and os.path.abspath(d) != os.path.abspath(a.baseline): go(rows, brows, a.rule3 == 'per-page')
 
 if __name__ == '__main__': main()

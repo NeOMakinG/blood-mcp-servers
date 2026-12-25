@@ -1,0 +1,46 @@
+held-out scoring: record the commit; score once
+== out/readability-turndown
+id  type         split   js  recall noise struct   bytes  err
+01  news_blog    heldout      1.00   0.00  0.50     4084  
+03  news_blog    heldout      1.00   0.00  0.75    39203  
+06  js_shell     heldout JS    -      -     -        112  
+07  docs         heldout      1.00   0.00  0.50    12174  
+08  docs         heldout      1.00   0.00  0.50    36247  
+10  docs         heldout      1.00    -    0.67    74798  
+11  wikipedia    heldout      1.00   0.00  0.75   221656  
+12  wikipedia    heldout      1.00   0.00  0.50   155518  
+13  wikipedia    heldout      1.00   0.00  1.00   294484  
+15  github       heldout      0.00   0.00  0.50      175  
+16  github       heldout      0.00   0.00  0.50      480  
+18  forum_qa     heldout      0.75    -    0.00    29755  
+20  tables_code  heldout      0.50   0.00  0.25    31389  
+22  tables_code  heldout      0.75   0.00  0.50   251882  
+24  landing      heldout      1.00    -    0.67    10923  
+25  landing      heldout      0.50    -    0.50     3548  
+27  non_english  heldout      1.00   0.00  0.50   440935  
+28  js_shell     heldout JS    -      -     -        114  
+29  very_large   heldout      0.00   0.00  0.33   187672  
+30  plaintext_j  heldout      1.00    -     -     374945  
+-- means over non-JS pages (n=18); JS pages (2) reported above only
+group         n  recall noise struct  median_bytes
+ALL                    18   0.75   0.00  0.52     37725
+heldout                18   0.75   0.00  0.52     37725
+h/docs                  3   1.00   0.00  0.56     36247
+h/forum_qa              1   0.75    -    0.00     29755
+h/github                2   0.00   0.00  0.50       328
+h/landing               2   0.75    -    0.58      7236
+h/news_blog             2   1.00   0.00  0.62     21644
+h/non_english           1   1.00   0.00  0.50    440935
+h/plaintext_json        1   1.00    -     -      374945
+h/tables_code           2   0.62   0.00  0.38    141636
+h/very_large            1   0.00   0.00  0.33    187672
+h/wikipedia             3   1.00   0.00  0.75    221656
+JS pages (report only): 06(noise=-,bytes=112), 28(noise=-,bytes=114)
+
+-- go-rule on held-out non-JS pages (n=18), ours vs baseline
+1 means: recall 0.750 vs 0.806 (d=-0.056, need >=-0.05); noise 0.000 vs 0.000 (d=+0.000, need <=+0.05); structure 0.525 vs 0.603 (d=-0.078, need >=-0.10) -> FAIL
+2 types/pages: types >0.25 below: [('github', 0.0, 0.5)]; pages >=0.5 below: 1 ['16'] (max 2) -> FAIL
+3 size: median 37725 vs 37728 bytes, ratio 1.00 (max 1.25; failed/empty pages included) -> PASS
+4 performance: not measurable here (needs the running spike)
+rules 1-3: FAIL
+

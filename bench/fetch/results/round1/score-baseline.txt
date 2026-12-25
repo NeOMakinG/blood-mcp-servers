@@ -1,0 +1,39 @@
+held-out scoring: record the commit; score once
+== out/mcp-server-fetch
+id  type         split   js  recall noise struct   bytes  err
+01  news_blog    heldout      1.00   0.00  1.00     4009  
+03  news_blog    heldout      1.00   0.00  1.00    39190  
+06  js_shell     heldout JS    -      -     -        112  
+07  docs         heldout      1.00   0.00  0.75    11106  
+08  docs         heldout      1.00   0.00  0.50    36265  
+10  docs         heldout      1.00    -    1.00    57700  
+11  wikipedia    heldout      1.00   0.00  1.00   214263  
+12  wikipedia    heldout      1.00   0.00  1.00   153707  
+13  wikipedia    heldout      1.00   0.00  1.00   292705  
+15  github       heldout      0.00   0.00  0.50      211  
+16  github       heldout      1.00   0.00  0.00     7641  
+18  forum_qa     heldout      0.75    -    0.00    25663  
+20  tables_code  heldout      0.50   0.00  0.25    30509  
+22  tables_code  heldout      0.75   0.00  0.00   254660  
+24  landing      heldout      1.00    -    0.67    10704  
+25  landing      heldout      0.50    -    0.50     3298  
+27  non_english  heldout      1.00   0.00  0.75   423042  
+28  js_shell     heldout JS    -      -     -        114  
+29  very_large   heldout      0.00   0.00  0.33   186611  
+30  plaintext_j  heldout      1.00    -     -     374215  
+-- means over non-JS pages (n=18); JS pages (2) reported above only
+group         n  recall noise struct  median_bytes
+ALL                    18   0.81   0.00  0.60     37728
+heldout                18   0.81   0.00  0.60     37728
+h/docs                  3   1.00   0.00  0.75     36265
+h/forum_qa              1   0.75    -    0.00     25663
+h/github                2   0.50   0.00  0.25      3926
+h/landing               2   0.75    -    0.58      7001
+h/news_blog             2   1.00   0.00  1.00     21600
+h/non_english           1   1.00   0.00  0.75    423042
+h/plaintext_json        1   1.00    -     -      374215
+h/tables_code           2   0.62   0.00  0.12    142584
+h/very_large            1   0.00   0.00  0.33    186611
+h/wikipedia             3   1.00   0.00  1.00    214263
+JS pages (report only): 06(noise=-,bytes=112), 28(noise=-,bytes=114)
+
