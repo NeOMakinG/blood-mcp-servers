@@ -18,6 +18,8 @@ claude mcp add git -- "$PWD/build/bmcp" git        # or any MCP client config:
 Prebuilt binaries (Linux x86-64, macOS arm64; no toolchain, `git` on PATH) are planned for the v0.1.0 release, with `.sha256` files. There is no release yet. Linux needs glibc 2.34 or newer; on macOS a browser-downloaded binary must be un-quarantined first. See [docs/install.md](docs/install.md).
 For the read-only tools, switching from the official `mcp-server-git` is a `command`/`args` change (differences in [docs/compat.md](docs/compat.md)). Tested clients: [docs/clients.md](docs/clients.md).
 
+In practice: compared with the official `mcp-server-git`, a session starts about 0.3 s sooner and uses about 50 MB less memory (USS, average over 10 concurrent sessions); status and diff calls take the same time.
+
 ## Benchmarks (git, direct launch; full table and caveats in [BENCHMARKS.md](BENCHMARKS.md))
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
 |---|---|---|---|
