@@ -90,7 +90,7 @@ priv fn curl_exit_message(code: u8) -> str {
         6u8 => "Cannot resolve host",
         7u8 => "Connection failed",
         28u8 => "Timed out",
-        35u8 | 51u8 | 58u8 | 59u8 | 60u8 | 64u8 | 66u8 | 77u8 | 82u8 | 83u8 | 90u8 | 91u8 => "TLS certificate or handshake verification failed",
+        35u8 | 51u8 | 58u8 | 59u8 | 60u8 | 64u8 | 66u8 | 77u8 | 82u8 | 83u8 | 90u8 | 91u8 => "TLS certificate or handshake verification failed (is the system certificate store installed, for example the ca-certificates package?)",
         63u8 => "Response larger than the size limit",
         2u8 | 4u8 => "curl refused one of the options this server needs, so it is probably older than 7.81 (the oldest version supported) or built without a feature it needs. Update curl",
         _ => "Network error (curl exit ${code})",
