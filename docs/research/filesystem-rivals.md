@@ -7,7 +7,7 @@ Question asked first: Claude Code, Codex and opencode all have their own file to
 | `@modelcontextprotocol/server-filesystem` (official) | Node | 93k (monorepo) | 2026-12-21 | npm 1.26M last week | n/a (Node runtime) | about 87 ms, 71 MB RSS (ADR 0001 baseline, Node 22, installed not `npx`) | | |
 | `rust-mcp-stack/rust-mcp-filesystem` 0.5.1 | Rust, native | 194 | 2026-12-23 | crates.io 847 total (213 recent); release assets 124 (Linux x86-64) | 10.2 MB | **1.6 ms** | **1.4 MB** | 24 |
 | `mark3labs/mcp-filesystem-server` 0.11.1 | Go, native | 699 | 2025-11-24 | release assets 1,388 (Linux x86-64) | 5.1 MB | **1.1 ms** | **1.6 MB** | 14 |
-| `bmcp git` (ours, for scale) | Blood, native | | | | 1.1 MB | 0.4-1.4 ms | 1.2 MB | 7 |
+| `bmcp git` (ours, for scale) | Blood, native | | | | 1.1 MB (at the time; 1.19 MB in the release artifact) | 0.4-1.4 ms | 1.2 MB | 7 |
 
 Search for other native servers (GitHub, `filesystem mcp server`, Go and Rust, by stars) found only small ones (octofs, mcpfs, fastfind: 13-25 stars).
 

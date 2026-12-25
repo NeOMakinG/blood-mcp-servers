@@ -45,7 +45,7 @@ Fetching a URL a model chose is a way into your network. What `bmcp fetch` does,
 ## Differences from `mcp-server-fetch` 2026.12.18
 | Official | `bmcp fetch` |
 |---|---|
-| Python, about 418 ms to start, about 82 MB per session | Native, about 1.2 ms, about 1.2 MB idle (curl is a child process only during a call) |
+| Python, about 400 ms to start, about 82 MB per session | Native, about 1.2 ms, about 1.2 MB idle (curl is a child process only during a call) |
 | HTML to Markdown with readabilipy and markdownify | Own converter (docs above); output differs and is longer; no JavaScript engine in either |
 | `max_length` and `start_index` count characters | Same (Unicode scalar values, not grapheme clusters); for pages in UTF-8 (or declared Latin-1/Windows-1252) the counts agree; invalid UTF-8 becomes U+FFFD |
 | `timeout_ms` bounds connect and each read | One shared transfer budget for the call: robots.txt, every redirect hop and the download (conversion and paging are not timed, and the watchdog around curl allows 5 s extra) (values under 20 ms left fail at once). The DNS lookup is not covered: it uses the system resolver and can overrun by one lookup |
@@ -61,4 +61,4 @@ Fetching a URL a model chose is a way into your network. What `bmcp fetch` does,
 | Tolerant HTTP parsing (httpx) | Responses with LF-only header lines are rejected as malformed |
 
 ## Cost
-Measured on this server, direct launch, medians of 15 interleaved runs, under a lock that serialises heavy jobs on the shared host with memory free 8 GB (28 GB available), swap full, load about 5 (`bench/fetch/results/perf-fetch-server.txt`): start to `tools/list` 1.2 ms against 418 ms; idle private memory (USS) 1.2 MB against 81.9 MB; sampled peak USS (2 ms sampler, so a lower bound) of the server plus its `curl` child during one call 4.4 MB against 84.3 MB (the one extra process seen is curl); every call was checked to have succeeded.
+Measured on this server, direct launch, medians of 15 interleaved runs, under a lock that serialises heavy jobs on the shared host with memory free 5 GB (28 GB available), swap full, load about 3.5 (`bench/fetch/results/perf-fetch-server.txt`): start to `tools/list` 1.2 ms against 400 ms; idle private memory (USS) 1.2 MB against 82.0 MB; sampled peak USS (2 ms sampler, so a lower bound) of the server plus its `curl` child during one call 4.2 MB against 84.3 MB (the one extra process seen is curl); every call was checked to have succeeded.

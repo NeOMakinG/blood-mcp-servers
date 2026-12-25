@@ -25,22 +25,22 @@ Hardware: AMD Ryzen AI MAX+ 395 (Strix Halo), Linux 7.0, git 2.53.0, Blood 0.0.2
 
 | | bmcp git | mcp-server-git (direct) | cyanheads/git-mcp-server (direct) |
 |---|---|---|---|
-| Start to first `tools/list`, median (once per session) | 1.4 ms | 325.5 ms | 217.5 ms |
-| Same, via launcher, package cached | n/a | `uvx` 343 ms | `npx` 792 ms |
-| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 1992 ms | `npx` 1338 ms |
-| RSS, one session (process tree) | 2.7 MB | 74.0 MB | 148.3 MB |
-| RSS, one session via launcher | n/a | `uvx` 112.0 MB | `npx` 271.5 MB |
-| 10 sessions: RSS / PSS / **USS** (sum) | 28 / 3 / **2.1 MB** | 738 / 549 / **531.0 MB** | 1511 / 1028 / **988.8 MB** |
-| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1693 MB |
-| Install size (runtime not counted) | 0.94 MB | 38.91 MB | 15.94 MB |
-| status / log / unstaged diff / show call, median ms | 2.6 / 2.7 / 2.6 / 2.7 | 3.0 / 5.0 / 2.3 / 5.3 | 4.0 / 3.5 / 7.7 / 4.6 |
+| Start to first `tools/list`, median (once per session) | 1.2 ms | 340.4 ms | 225.2 ms |
+| Same, via launcher, package cached | n/a | `uvx` 358 ms | `npx` 618 ms |
+| Cold cache incl. download (3 runs, not startup) | n/a | `uvx` 2115 ms | `npx` 1241 ms |
+| RSS, one session (process tree) | 2.9 MB | 74.0 MB | 148.0 MB |
+| RSS, one session via launcher | n/a | `uvx` 112.1 MB | `npx` 271.8 MB |
+| 10 sessions: RSS / PSS / **USS** (sum) | 30 / 3 / **2.1 MB** | 737 / 549 / **530.8 MB** | 1508 / 1034 / **991.4 MB** |
+| 10 sessions via launcher: USS (sum) | n/a | `uvx` 714 MB | `npx` 1685 MB |
+| Install size (runtime not counted) | 1.19 MB | 38.91 MB | 15.94 MB |
+| status / log / unstaged diff / show call, median ms | 1.9 / 1.7 / 1.7 / 1.7 | 2.3 / 3.2 / 1.4 / 3.4 | 3.0 / 2.3 / 5.0 / 3.0 |
 
 git process counts (status / log / show) are in `bench/spawns.json` and printed by `bench/render.py`; under `--repository` we additionally run `realpath` and two `find` scans per call (three for a linked worktree).
 
 **What this says** (numbers are in the table above; ratios are computed from it):
 - Startup (once per session, mostly interpreter and import time) is two orders of magnitude lower than the Python and Node servers when launched directly, and the gap is the same or larger through `uvx` / `npx` with a warm cache. A cold launch (empty cache) takes noticeably longer than a warm one (compare the two launcher rows of the table); that includes package resolution and installation, is timed to `initialize`, and is not isolated further.
 - Memory: one session uses a few MB against tens (Python) or well over a hundred (Node); with 10 sessions private memory (USS) is about 2 MB against about 0.5 GB and 1 GB. Through `uvx` the Python server's tree is larger than the direct launch because the `uv` launcher stays resident. An earlier draft understated `uvx` because the harness missed processes started from non-main threads; that is fixed and all rows were re-measured.
-- Install size is roughly 17x smaller than the Node server's `node_modules` and 40x smaller than the Python venv, **not counting** the Node or Python runtime. The bmcp binary needs the system `git`, like the others.
+- Install size is roughly 13x smaller than the Node server's `node_modules` and 33x smaller than the Python venv, **not counting** the Node or Python runtime. The bmcp binary needs the system `git`, like the others.
 - **Tool-call latency is not a clear win.** Every server shells out to git, so the per-call numbers are all within a few milliseconds and mostly measure git. Read the table: depending on the run, bmcp is faster or slower than the official server on status and on the unstaged diff and the Node server is slower on diff. `git_log` and `git_show` were about 2x faster than the official server in this run. I do not have a verified explanation: `bench/spawns.json` shows the official server starting 5 git processes for the first log or show call of a session, but only 3 on later calls, the same as us, so process count does not explain a difference measured in persistent sessions. The "diff" column is `git_diff_unstaged`; `git_diff` was not measured.
 - Output equivalence (with user and system git config neutralised for both servers, see docs/compat.md) is checked by `tests/parity_git.py` on a linear repo and on a repo with a merge, an upstream ahead, UTC dates, remote branches and a detached HEAD: identical ignoring trailing newlines, except where `docs/compat.md` lists a difference (the list is not claimed to be exhaustive).
 
@@ -51,10 +51,10 @@ git process counts (status / log / show) are in `bench/spawns.json` and printed 
 - One machine, one small repository; Strix Halo may throttle under sustained load and other builds shared the host, so use ratios, not absolute numbers.
 
 ## Run conditions
-`bench/refresh.sh` runs under a lock that serialises heavy jobs on the shared host on a shared host and records, before and after the run, the time, available memory, swap in use and load average in `bench/receipts.json` (`run_conditions`), together with a description of the `bmcp` binary measured (`BMCP_BINARY_DESC`) and its sha256. Read those fields for the run behind the tables above. For the current receipts: the binary is the Linux artifact of the release dry-run workflow (built on Ubuntu 22.04 with Clang 18), taken on 2026-12-25, with about 8 GB of swap in use (total swap 8 GB, so full; `refresh.sh` does not record the total) and unchanged between the before and after samples and a load average around 3, so other jobs were running. An earlier run (2026-12-24, locally built binary, no memory or swap recorded) was replaced. If you refresh the receipts, update this paragraph.
+`bench/refresh.sh` runs under a lock that serialises heavy jobs on the shared host and records, before and after the run, the time, available memory, swap in use and load average in `bench/receipts.json` (`run_conditions`), together with a description of the `bmcp` binary measured (`BMCP_BINARY_DESC`) and its sha256. Read those fields for the run behind the tables above. For the current receipts: the binary is the Linux artifact of the release dry-run workflow (built on Ubuntu 22.04 with Clang 18), taken on 2026-12-25, with about 8 GB of swap in use (total swap 8 GB, so full; `refresh.sh` does not record the total) and unchanged between the before and after samples and a 1-minute load average 3.3 before and 5.4 after, so other jobs were running. An earlier run (2026-12-24, locally built binary, no memory or swap recorded) was replaced. If you refresh the receipts, update this paragraph.
 
 ## Fetch server
 Two separate measurements, with their own receipts (not in `bench/receipts.json`, which is the git suite):
-- **Start-up and memory** of `bmcp fetch` against `mcp-server-fetch`, release build, 15 interleaved runs, medians, the child `curl` counted, every call checked to have succeeded: `bench/fetch/perf_server.py`, result and run conditions in `bench/fetch/results/perf-fetch-server.txt` (1.2 ms against 418 ms to `tools/list`; 1.2 MB against 82 MB idle; 4.4 MB against 84 MB sampled peak during one call). One machine, local page, so use the ratios.
+- **Start-up and memory** of `bmcp fetch` against `mcp-server-fetch`, release dry-run artifact, 15 interleaved runs, medians, the child `curl` counted, every call checked to have succeeded: `bench/fetch/perf_server.py`, result and run conditions in `bench/fetch/results/perf-fetch-server.txt` (1.2 ms against 400 ms to `tools/list`; 1.2 MB against 82 MB idle; 4.2 MB against 84 MB sampled peak during one call). One machine, local page, so use the ratios.
 - **Page quality** (what is kept from a real page): frozen manifest and rules written before conversion, two rounds, scores and rules in `docs/research/fetch-benchmark-rules.md`, `bench/fetch/score.py`, results in `bench/fetch/results/`, ordered URL lists with hashes of the originals in `bench/fetch/round2/lists.json` (the pages are other people's content and are not republished). Round 1 was a no-go under its rules and round 2 passed; both are in the README claim, with limits, in `docs/fetch.md`.
 - The filesystem-server decision (not built) has its own receipt: `bench/filesystem/results/rivals-2026-12-25.txt`.
