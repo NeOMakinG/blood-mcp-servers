@@ -135,9 +135,11 @@ check('argv: address pinned to the vetted address', '--resolve' in argv and argv
 check('argv: url last, after --url', argv[-3] == '--url' and argv[-2].startswith('http://localhost'), argv[-4:])
 check('argv: limits present', '--max-time' in argv and '--max-filesize' in argv and '--connect-timeout' in argv)
 envtxt = open(TMP + '/env.txt').read()
-check('curl env is scrubbed', 'http_proxy' not in envtxt.lower() and 'HOME=/nonexistent' in envtxt and len(envtxt.strip().split('\n')) <= 5, envtxt)
+import re
+_keys = set(re.findall(r'^([A-Za-z_][A-Za-z0-9_]*)=', envtxt, re.M))
+check('curl env is scrubbed', 'http_proxy' not in envtxt.lower() and 'HOME=/nonexistent' in envtxt and 'LC_ALL=C' in envtxt and _keys <= {'PATH', 'HOME', 'LC_ALL', 'SHLVL', '_', 'PWD', 'OLDPWD', '__CF_USER_TEXT_ENCODING'}, sorted(_keys))
 # 5. size caps and decompression bombs
-e, t, dt = call(B + '/endless', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100}); check('endless body is refused at the cap', e and 'size limit' in t and dt < 20, (t[-200:], dt))
+e, t, dt = call(B + '/endless', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100}); check('endless body is stopped at the cap (size-limit error or marked truncation, depends on the curl version)', ((e and 'size limit' in t) or (not e and 'Content truncated' in t)) and dt < 20, (t[-200:], dt))
 e, t, dt = call(B + '/gzipbomb', args=('--allow-address', '127.0.0.1', '--ignore-robots-txt'), tool_args={'max_length': 100}); check('gzip bomb is cut at the cap', dt < 30 and ('truncated' in t or e), (t[-200:], dt))
 # 6. content handling
 e, t, _ = call(B + '/js'); check('JavaScript-only page gives a clear message', e and 'JavaScript' in t, t)
