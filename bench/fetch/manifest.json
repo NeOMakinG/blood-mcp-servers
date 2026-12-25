@@ -1,0 +1,1133 @@
+{
+ "meta": {
+  "generated_by": "tools/truth_gen.py (lxml plain parse; no converter output used)",
+  "rules": {
+   "region": "first <main>, else first [role=main], else all top-level <article>, else <body>",
+   "dropped": "script, style, noscript, template, nav, footer, aside, header, plus elements whose class/id contains nav|menu|footer|sidebar|cookie|banner|comment-form (and *editsection* spans)",
+   "blocks": "leaf p/li/td/th, h1-h4, pre; >=8 whitespace words (>=40 chars when the main text is mostly CJK); blocks after a heading matching references|external links|see also|notes|further reading|bibliography are skipped until the next heading of the same or higher level",
+   "must": "4 verbatim 6-12 word windows (24-32 characters for CJK pages), one at each of 15%, 40%, 65%, 80% of the block list; window within a block chosen by sha256 of url+block text; windows never contain sup/sub text or backslash/pipe; empty for JS-dependent pages",
+   "noise": "3 verbatim strings (6-70 chars) from leaf-ish elements inside nav/footer/aside/header/cookie/sidebar-like elements, at 15%, 50%, 85% of the candidate list, absent from main text; null if fewer than 3 usable",
+   "structure": "at most 4 of: heading (h1-h4 text+level), link (a in main p/li/td: text+href), code (first line of a pre), table (first row cells of a simple table), list (first <=10 words of a leaf li); if all 5 apply one is dropped by sha256(url)",
+   "js_dependent": "amended: main-region visible text < 300 words AND the saved HTML has an app-root shell signature (an empty container with id root/app/__next/__nuxt/react-root or class root/app/todoapp, or a short <noscript> asking to enable JavaScript); only then flagged (no rendered check available); must is empty for these, they are report-only. A short page without such a signature is scored normally.",
+   "must_exclusions": "page-specific, from reviewer feedback: page 05 (LWN) drops blocks whose class/id (or an ancestor's) contains comment|reply|byline|posted; page 17 drops blocks whose text matches loading|error|reload|sign in; pages 26 and 27 (ja/de Wikipedia) drop citation-like blocks (class/id containing reference|cite|citation|mw-cite|archive, or text with archive/retrieved markers in the page language). Not applied globally because that would remove legitimate content elsewhere",
+   "cjk_exception": "pages whose main text is mostly CJK (ja.wikipedia, page 26) use 24-32 character windows instead of 6-12 words (Japanese has no word spaces) and need >=40 characters per block instead of >=8 words; the exclusions above still apply",
+   "noise_scope": "noise strings come only from page-level nav/footer/aside/header/cookie/sidebar elements, never from such elements nested inside article/main/blockquote/[role=main] or inside the chosen region; each string is the full text of a single leaf element (no child elements), so never fused across elements; it must not occur anywhere in the main-region visible text (before dropping, link text included) or in the title",
+   "known_limits": "page 15 (cpython issue 100000) has only two main-content blocks of >=8 words, so it carries 2 must snippets instead of 4; recall for it is a share of 2. Pages with noise null had fewer than 3 usable page-level boilerplate strings.",
+   "split": "Order pages by (first hex digit of sha256(url) is odd, sha256(url) hex ascending), so even-first-digit pages come first. Walk that order and assign 'dev' to a page when at least one other page of the same type would still remain (so every type with >=2 pages keeps >=1 held-out page), until 10 dev pages are chosen. All others are 'heldout'. JS-dependent pages are never dev. Single-page types are always held-out."
+  },
+  "manual_overrides": [
+   "page 25: noise set to null by hand after review (the generated snippet 'Whet your appetite' is a link in a prose sentence inside a hero slideshow whose container class matched 'banner')"
+  ]
+ },
+ "pages": [
+  {
+   "id": "01",
+   "url": "https://jvns.ca/blog/2013/12/22/fun-with-strace/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "f52cc24bc504e9f393f497c93f09848451c33a9d22c0dda68eb85d0ced89ed78",
+   "bytes": 14575,
+   "main_words": 595,
+   "js_dependent": false,
+   "must": [
+    "[\"killall\", \"ruby1.9.1\"], [/* 48 vars */]) = 0",
+    "the PIDs, opens /proc/$PID/stat, and checks",
+    "run killall blah, and there was no \"blah\" process",
+    "new things, from people’s responses to this post!"
+   ],
+   "noise": [
+    "Projects",
+    "Archives",
+    "books I've read"
+   ],
+   "structure": [
+    {
+     "type": "link",
+     "text": "@zbrdge",
+     "href": "https://twitter.com/zbrdge/"
+    },
+    {
+     "type": "code",
+     "text": "open(\"/proc/4526/stat\", O_RDONLY) = 3"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "02",
+   "url": "https://www.paulgraham.com/greatwork.html",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "993008cc4a80aa0b298eef868c611581c684b701c410948ab12fca9fb9a1a0e7",
+   "bytes": 79767,
+   "main_words": 11822,
+   "js_dependent": false,
+   "must": [
+    "there will also be plenty of times when things aren't like that.",
+    "too thin. You want to distribute it according to",
+    "is to focus on problems and solutions that others have",
+    "you might or might not respect, just adds noise."
+   ],
+   "noise": null,
+   "structure": [],
+   "split": "dev"
+  },
+  {
+   "id": "03",
+   "url": "https://danluu.com/startup-tradeoffs/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "bb6fadf92809adada066505e89b0ef7d0a30041f1c92aa1980aa1a4564a0c44f",
+   "bytes": 42260,
+   "main_words": 6649,
+   "js_dependent": false,
+   "must": [
+    "have believed it. No one I knew made that kind of money,",
+    "seem like the better bet (though, once again, I'm pretty",
+    "Goldfein on big companies vs. small companies.",
+    "of 11 on a scale that effectively starts"
+   ],
+   "noise": [
+    "← Normalization of deviance",
+    "Archive",
+    "Bluesky"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "2. Interesting work",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "their own kinds of dysfunction",
+     "href": "http://totalgarb.tumblr.com/tagged/startupbullshit"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Year",
+      "Total Comp",
+      "Cumulative"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "You won't do interesting work at a big company"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "04",
+   "url": "https://www.joelonsoftware.com/2000/08/09/the-joel-test-12-steps-to-better-code/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "21383995eae5564f27abea42779a993b3004dfdc64623a09fb1fa4606247111b",
+   "bytes": 74964,
+   "main_words": 3713,
+   "js_dependent": false,
+   "must": [
+    "there’s a single script you can run that does a",
+    "run it, you will be able to",
+    "are extensively documented productivity gains provided by giving knowledge workers space, quiet,",
+    "drive space on the server. I pointed"
+   ],
+   "noise": [
+    "Your host",
+    "let employers discover you",
+    "Twitter! Twitter!"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "About the author.",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "4-part series",
+     "href": "https://www.joelonsoftware.com/articles/fog0000000036.html"
+    },
+    {
+     "type": "list",
+     "text": "Do you use the best tools money can buy?"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "05",
+   "url": "https://lwn.net/Articles/1000000/",
+   "type": "news_blog",
+   "status": 200,
+   "sha256": "77644d765128deebbe5610b7d34b81af76a7e8f7b2a8922ff3e2b751c8b9fd4a",
+   "bytes": 16178,
+   "main_words": 1069,
+   "js_dependent": false,
+   "must": [
+    "clever antics on the part of device makers.",
+    "might like to use and that",
+    "to describe the sort of provisions the GPLv3 adds",
+    "case. Just imagine, for the sake of the discussion,"
+   ],
+   "noise": [
+    "Weekly Edition",
+    "Security",
+    "LWN FAQ"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Seems GPL2 or GPL3 already requires this",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Link",
+     "href": "/Articles/1000119/"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "06",
+   "url": "https://todomvc.com/examples/vue/dist/",
+   "type": "js_shell",
+   "status": 200,
+   "sha256": "8d2fb97cb255c5bd26f19214a4c8992ed87c60592a19645a3dcdbba2790da697",
+   "bytes": 766,
+   "main_words": 13,
+   "js_dependent": true,
+   "must": [],
+   "noise": null,
+   "structure": [],
+   "split": "heldout"
+  },
+  {
+   "id": "07",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+   "type": "docs",
+   "status": 200,
+   "sha256": "e09b8b3c6dcb28875d8715c1f9386d85bd4f01a27d114dcde4d22dcac90fbc75",
+   "bytes": 179355,
+   "main_words": 1456,
+   "js_dependent": false,
+   "must": [
+    "value to use as this when executing callbackFn. See",
+    "the callback with one argument (the element being traversed). Certain functions",
+    "method and return an empty array to",
+    "then uses map() to create a new array where each element"
+   ],
+   "noise": [
+    "CSS guides",
+    "Privacy",
+    "Mozilla careers"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Mapped array contains undefined",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "for...of",
+     "href": "/en-US/docs/Web/JavaScript/Reference/Statements/for...of"
+    },
+    {
+     "type": "code",
+     "text": "[\"1\", \"2\", \"3\"].map((str) => parseInt(str, 10)); // [1, 2, 3]"
+    },
+    {
+     "type": "list",
+     "text": "Learn more"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "08",
+   "url": "https://docs.python.org/3/library/json.html",
+   "type": "docs",
+   "status": 200,
+   "sha256": "932fe6366ab5f428ab2617de2a040939968f30b7081fc6100e172487b1af757d",
+   "bytes": 116296,
+   "main_words": 3768,
+   "js_dependent": false,
+   "must": [
+    "except for the characters that must be escaped: quotation mark, reverse",
+    "in version 3.9: The keyword argument",
+    "called for objects that can’t otherwise be serialized. It should",
+    "cause interoperability problems. By default, this module accepts and outputs (when"
+   ],
+   "noise": [
+    "email.iterators",
+    "Show source",
+    "Please donate."
+   ],
+   "structure": [
+    {
+     "type": "link",
+     "text": "float",
+     "href": "../builtins/functions.html#float"
+    },
+    {
+     "type": "code",
+     "text": ">>> import json"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "09",
+   "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+   "type": "docs",
+   "status": 200,
+   "sha256": "cb78e96e4fa5a537ab2af127a44df4e4ef9b7502a88132cf18a88ca7ca16b5e4",
+   "bytes": 55998,
+   "main_words": 4272,
+   "js_dependent": false,
+   "must": [
+    "the owner goes out of scope, the value will be dropped.",
+    "of and cleans up memory that",
+    "in memory after s1 has been",
+    "what we just learned: We don’t have"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "The String Type",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "“Paths for Referring to an Item in the Module Tree”",
+     "href": "ch07-03-paths-for-referring-to-an-item-in-the-module-tree.html"
+    },
+    {
+     "type": "code",
+     "text": "fn main() {"
+    },
+    {
+     "type": "list",
+     "text": "We need a way of returning this memory to the"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "10",
+   "url": "https://man7.org/linux/man-pages/man2/open.2.html",
+   "type": "docs",
+   "status": 200,
+   "sha256": "d03d9ff29900bb38df2b434a87080f15766e39816c8cb0666e59ae8ba702febd",
+   "bytes": 76642,
+   "main_words": 6639,
+   "js_dependent": false,
+   "must": [
+    "Specifying this flag permits a program to avoid additional fcntl(2) F_SETFD",
+    "us to open a file for which we have execute",
+    "no corresponding device exists. (This is a Linux kernel bug;",
+    "specifies O_CLOFORK, but Linux doesn't support"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "DESCRIPTION top",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "TIOCSSOFTCAR(2const)",
+     "href": "../man2/TIOCSSOFTCAR.2const.html"
+    },
+    {
+     "type": "code",
+     "text": "#include <fcntl.h>"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "11",
+   "url": "https://en.wikipedia.org/wiki/List_of_programming_languages_by_type",
+   "type": "wikipedia",
+   "status": 200,
+   "sha256": "c111f8918b3f5f6537dbd0e12ae440f80023d8156c8e1b48701f4b050748d011",
+   "bytes": 711301,
+   "main_words": 7470,
+   "js_dependent": false,
+   "must": [
+    "relations that have been described as entity relationship tables, which map one",
+    "call functions like malloc and free from C through",
+    "impure, interactive mode, iterative, reflective, scripting)",
+    "was more modular than other languages of the time;"
+   ],
+   "noise": [
+    "About Wikipedia",
+    "Toggle Functional languages subsection",
+    "Contact Wikipedia"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "HDLs for digital circuit design",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "PDP-5",
+     "href": "https://en.wikipedia.org/wiki/PDP-5"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Language",
+      "Originator",
+      "First appeared",
+      "Influenced by",
+      "Used for"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "Intel's Intel 64"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "12",
+   "url": "https://en.wikipedia.org/wiki/Python_(programming_language)",
+   "type": "wikipedia",
+   "status": 200,
+   "sha256": "34a9da2a5738f59ca09f0f1da0845b3ba1cba3c8e0025d9d8ef8e66b3062fd54",
+   "bytes": 1015866,
+   "main_words": 12287,
+   "js_dependent": false,
+   "must": [
+    "small core language with a large standard library",
+    "allows different sizes), such as types numpy.byte and numpy.ulonglong, all",
+    "implementations that are capable of truly compiling Python. Alternative implementations include the",
+    "as well as compilers not designed for use with Python 3.x and"
+   ],
+   "noise": [
+    "Random article",
+    "Personal tools",
+    "Contact Wikipedia"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Code examples",
+     "level": 2
+    },
+    {
+     "type": "code",
+     "text": "def printer(input1, input2 = \"already there\"):"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Type",
+      "Mutability",
+      "Description",
+      "Syntax examples"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "The eval() vs. exec() built-in functions (in Python 2, exec"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "13",
+   "url": "https://en.wikipedia.org/wiki/History_of_the_Internet",
+   "type": "wikipedia",
+   "status": 200,
+   "sha256": "fd3aff8c3e3d51020b1da8b1de3e1de1fa76a0bcf033006b3abcab7f0cbb7cc9",
+   "bytes": 1354030,
+   "main_words": 23797,
+   "js_dependent": false,
+   "must": [
+    "would never be economic without the government subsidy. Baran had faced the",
+    "Book protocols as an interim standard and established its first international IP",
+    "4G and Wi-Fi, and mobile chips capable or running at nearly the",
+    "concerned about threats to the web's future"
+   ],
+   "noise": [
+    "Random article",
+    "Toggle 1989–2004: Rise of the global Internet, Web 1.0 subsection",
+    "Contact Wikipedia"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Asia and Oceania",
+     "level": 4
+    },
+    {
+     "type": "link",
+     "text": "Ivory Coast",
+     "href": "https://en.wikipedia.org/wiki/Ivory_Coast"
+    },
+    {
+     "type": "list",
+     "text": "Non-volatile RAM rapidly grew in size and reliability, and decreased"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "14",
+   "url": "https://github.com/psf/requests",
+   "type": "github",
+   "status": 200,
+   "sha256": "6d6305abf3481b7b43726e72a68fb03071bf3ff9489d78c4d2d4772eefa8e7e2",
+   "bytes": 282134,
+   "main_words": 356,
+   "js_dependent": false,
+   "must": [
+    "a simple, yet elegant, HTTP library.",
+    "to GitHub, Requests is currently depended upon",
+    "of building robust and reliable HTTP–speaking applications, for the",
+    "Requests repository, you may need to add the"
+   ],
+   "noise": [
+    "Codespaces",
+    "Financial services",
+    "Search"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Repository files navigation",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "this issue",
+     "href": "https://github.com/psf/requests/issues/2690"
+    },
+    {
+     "type": "code",
+     "text": "$ python -m pip install requests"
+    },
+    {
+     "type": "list",
+     "text": "Automatic Content Decompression and Decoding"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "15",
+   "url": "https://github.com/python/cpython/issues/100000",
+   "type": "github",
+   "status": 200,
+   "sha256": "c42c2b4ea77a8189701d936fd8e15e1a4ad86f6539f7df85b4d3db2e6131cb0a",
+   "bytes": 247039,
+   "main_words": 133,
+   "js_dependent": false,
+   "must": [
+    "GitHub identifier 100,000 on the CPython project!",
+    "Cleanup and polish various watchers code"
+   ],
+   "noise": [
+    "Secure",
+    "Government",
+    "Search"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Polish and cleanup watchers code",
+     "level": 1
+    },
+    {
+     "type": "link",
+     "text": "GH-99998",
+     "href": "https://github.com/python/cpython/pull/99998"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "16",
+   "url": "https://github.com/psf/requests/blob/main/src/requests/api.py",
+   "type": "github",
+   "status": 200,
+   "sha256": "a1090d57c5e1ba06675a940d59d4263db235a9b8f0ffebcc3cd0f783c60f860f",
+   "bytes": 273835,
+   "main_words": 900,
+   "js_dependent": false,
+   "must": [
+    "\"\"\"Constructs and sends a :class:`Request <Request>`. :param method: method for the new",
+    "takes. :return: :class:`Response <Response>` object :rtype: requests.Response \"\"\" return request(\"options\",",
+    "data: (optional) Dictionary, list of tuples, bytes, or file-like object to",
+    "(optional) A JSON serializable Python object to send in the"
+   ],
+   "noise": [
+    "Cloud development environments",
+    "Manufacturing",
+    "Search"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Latest commit",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Raw",
+     "href": "https://github.com/psf/requests/raw/refs/heads/main/src/requests/api.py"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "17",
+   "url": "https://github.com/orgs/community/discussions/1",
+   "type": "forum_qa",
+   "status": 200,
+   "sha256": "8dda4c1f3e6980ff149973884b119e82d4f4a1aa8257901783e714b9baea6124",
+   "bytes": 200383,
+   "main_words": 395,
+   "js_dependent": false,
+   "must": [
+    "you to make feature suggestions or react to existing",
+    "community's response and overall reactions to each submission.",
+    "all of which you can follow along with in our public",
+    "how we can further improve GitHub"
+   ],
+   "noise": [
+    "Secure",
+    "Government",
+    "Search"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Uh oh!",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "public roadmap",
+     "href": "https://github.com/github/roadmap"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "18",
+   "url": "https://news.ycombinator.com/item?id=8863",
+   "type": "forum_qa",
+   "status": 200,
+   "sha256": "9b5187d4eed909331b2e37aca5f2a6aca354d7c26bc088b8034fa4b2436c280f",
+   "bytes": 99825,
+   "main_words": 5119,
+   "js_dependent": false,
+   "must": [
+    "in there :) it'll be a freemium model.",
+    "start using it today. (link goes",
+    "added value of these nice Coda-like features. Would",
+    "the web, and integrating it with Windows!"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "link",
+     "text": "getdropbox.com",
+     "href": "from?site=getdropbox.com"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "19",
+   "url": "https://meta.discourse.org/t/welcome-to-meta-discourse-org/1",
+   "type": "forum_qa",
+   "status": 200,
+   "sha256": "db512d3e199b6f3472eade33850bc6bd9c857923a64d8b19bae93bc295496e67",
+   "bytes": 48203,
+   "main_words": 553,
+   "js_dependent": false,
+   "must": [
+    "find topics here on features, bugs, hosting, development, and general",
+    "try Discourse before setting up a site?",
+    "before starting a new topic helps everyone. Here are three easy",
+    "Categories to find the best place to post or find"
+   ],
+   "noise": [
+    "Guidelines",
+    "Terms of Service",
+    "Privacy Policy"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Want to try Discourse before setting up a site?",
+     "level": 1
+    },
+    {
+     "type": "link",
+     "text": "Discourse Discover",
+     "href": "https://discover.discourse.org/"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Topic",
+      "",
+      "Replies",
+      "Views",
+      "Activity"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "Browse our Categories to find the best place to post"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "20",
+   "url": "https://en.wikipedia.org/wiki/Comparison_of_programming_languages",
+   "type": "tables_code",
+   "status": 200,
+   "sha256": "ae39599f95b3fc54a4aa5177ebbd8fbdc7b690a60487d79c48652670076fcf26",
+   "bytes": 637363,
+   "main_words": 3668,
+   "js_dependent": false,
+   "must": [
+    "with ES3 and partial ES4 draft, ActionScript 3.0",
+    "facto standard via the PostScript Reference",
+    "of errors. Psychologically, different cognitive biases (e.g., optimism bias)",
+    "but there is no framework for formalizing such statements nor for"
+   ],
+   "noise": [
+    "About Wikipedia",
+    "Personal tools",
+    "Code of Conduct"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Type systems",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Dataflow",
+     "href": "https://en.wikipedia.org/wiki/Dataflow_programming"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Language",
+      "Original purpose",
+      "Imperative",
+      "Object-oriented",
+      "Functional",
+      "Procedural"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "1993 – Five Little Languages and How They Grew –"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "21",
+   "url": "https://www.w3schools.com/python/python_ref_string.asp",
+   "type": "tables_code",
+   "status": 200,
+   "sha256": "ddc808a52e66de73796441950cdeb28d46fb134773a611581794a356719437f2",
+   "bytes": 297242,
+   "main_words": 2883,
+   "js_dependent": false,
+   "must": [
+    "specified values from a dictionary in a string",
+    "all characters in the string are",
+    "returns the last position of where it",
+    "the string at the specified separator, and returns a"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Machine Learning",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "ljust()",
+     "href": "ref_string_ljust.asp"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Method",
+      "Description"
+     ]
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "22",
+   "url": "https://docs.python.org/3/library/stdtypes.html",
+   "type": "tables_code",
+   "status": 200,
+   "sha256": "876f142949cbde96de90fa92aa7659883238fd0c621a81d5f71398894da18ad0",
+   "bytes": 831884,
+   "main_words": 29399,
+   "js_dependent": false,
+   "must": [
+    "where the generator is currently suspended.",
+    "string, breaking at line boundaries. Line breaks",
+    "method does not operate in place - it always produces a",
+    "collections module.) See Time complexity of operations on"
+   ],
+   "noise": [
+    "Python built-ins reference",
+    "Improve this page",
+    "Please donate."
+   ],
+   "structure": [
+    {
+     "type": "link",
+     "text": "bytes-like object",
+     "href": "../glossary.html#term-bytes-like-object"
+    },
+    {
+     "type": "code",
+     "text": ">>> 'Monty Python'.partition(' ')"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "23",
+   "url": "https://www.mozilla.org/en-US/firefox/new/",
+   "type": "landing",
+   "status": 200,
+   "sha256": "48b39f3f448ef730da8fb917fef937177113de2693dbc32f7749418f09f0c40a",
+   "bytes": 149246,
+   "main_words": 1049,
+   "js_dependent": false,
+   "must": [
+    "(Extended Support Release) to use Firefox.",
+    "supported on macOS 10.14 and below.",
+    "your privacy automatically, with built-in tracker blocking from the start.",
+    "your way, and pinned tabs keep what matters"
+   ],
+   "noise": [
+    "Custom Download Options",
+    "Merch store",
+    "Logo Trademark Licensing"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Fast to switch. Easy to settle in.",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "Download Firefox ESR 32-bit",
+     "href": "https://download.mozilla.org/?product=firefox-esr115-latest-ssl&os=win&lang=en-US"
+    },
+    {
+     "type": "list",
+     "text": "Edit PDFs directly in Firefox"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "24",
+   "url": "https://stripe.com/payments",
+   "type": "landing",
+   "status": 200,
+   "sha256": "bcce82ee57ee188f4d16fe833ec988f14e0e0bce8c49431f9139a16cf4652f23",
+   "bytes": 1247888,
+   "main_words": 4310,
+   "js_dependent": false,
+   "must": [
+    "fastest way to accept payments—no code required",
+    "how Stripe customers use Terminal to accept",
+    "tests, Stripe is the only major payment processor to",
+    "every company larger than us, they all use multiple"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "atVenu streamlines merchandise sales at live events with Stripe",
+     "level": 1
+    },
+    {
+     "type": "link",
+     "text": "Adaptive Pricing",
+     "href": "https://docs.stripe.com/payments/checkout/adaptive-pricing"
+    },
+    {
+     "type": "list",
+     "text": "Multi-product discounts"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "25",
+   "url": "https://www.python.org/",
+   "type": "landing",
+   "status": 200,
+   "sha256": "fa798eb92e848b9916bdffbc4099da264aa5e538967590c86505d3d8f15a2baa",
+   "bytes": 52404,
+   "main_words": 361,
+   "js_dependent": false,
+   "must": [
+    "developer, it's easy to learn and use Python.",
+    "standard library, along with tutorials and guides, are available online.",
+    "Python related position that you're trying to hire for?",
+    "Robust Codebases with Python's Type Annotations by John"
+   ],
+   "noise": null,
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Upcoming Events",
+     "level": 2
+    },
+    {
+     "type": "link",
+     "text": "More",
+     "href": "/success-stories/"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "26",
+   "url": "https://ja.wikipedia.org/wiki/日本",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "0a1f85219cc0d83ad4a7b55c4683312757943071773ba3826e875f42e9324904",
+   "bytes": 2277699,
+   "main_words": 6395,
+   "js_dependent": false,
+   "must": [
+    "治以来、憲法における領土規定がなく、これは比較法学の観点では特殊",
+    "輸入先も中国であり、アメリカ、オーストラリアがそれに次ぐ",
+    "られており、ある程度は公的な承認も得ているものの、歴史的には差別",
+    "の式楽として命脈を保つこととなった。その間、民間では遊行"
+   ],
+   "noise": [
+    "新しいページ",
+    "経済・産業サブセクションを切り替えます",
+    "プライバシー・ポリシー"
+   ],
+   "structure": [
+    {
+     "type": "link",
+     "text": "坪内逍遥",
+     "href": "https://ja.wikipedia.org/wiki/坪内逍遥"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "地図",
+      "島嶼",
+      "地方",
+      "都道府県"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "1 2 “科学技術指標2019 第1章 研究開発費”. 科学技術・学術政策研究所 (NISTEP). 2022年4月26日閲覧。"
+    }
+   ],
+   "split": "dev"
+  },
+  {
+   "id": "27",
+   "url": "https://de.wikipedia.org/wiki/Berlin",
+   "type": "non_english",
+   "status": 200,
+   "sha256": "f6ce02b610ccf74dd98e0fb6fd17738bd5abd60edbf31c84c715fe05ea6cb5e1",
+   "bytes": 1686401,
+   "main_words": 24881,
+   "js_dependent": false,
+   "must": [
+    "Reformen wie die Einführung einer Gewerbesteuer, das Gewerbe-Polizeigesetz (mit der Abschaffung der",
+    "betrug das nominale Bruttoinlandsprodukt (BIP) des Landes Berlin 179,4 Milliarden Euro.",
+    "größten Anbieter von Telekommunikationsdienstleistungen in der Region sind",
+    "dokumentieren in großer Vielfalt die Entwicklung Berlins."
+   ],
+   "noise": [
+    "Spezialseiten",
+    "Unterabschnitt Bevölkerung umschalten",
+    "Haftungsausschluss"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Religionen und Weltanschauungen",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "Südhafen Spandau",
+     "href": "https://de.wikipedia.org/wiki/Südhafen_Spandau"
+    },
+    {
+     "type": "table",
+     "cells": [
+      "Nationalität",
+      "Staatsangehörigkeit der Einwohner",
+      "Einwohner nach Herkunft"
+     ]
+    },
+    {
+     "type": "list",
+     "text": "Amt für Statistik Berlin-Brandenburg"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "28",
+   "url": "https://todomvc.com/examples/react/dist/",
+   "type": "js_shell",
+   "status": 200,
+   "sha256": "23b40a8b71f26e44f3e72e682188a3ab238d17fd375ff0ec06295af9971fa959",
+   "bytes": 645,
+   "main_words": 11,
+   "js_dependent": true,
+   "must": [],
+   "noise": null,
+   "structure": [],
+   "split": "heldout"
+  },
+  {
+   "id": "29",
+   "url": "https://en.wikipedia.org/wiki/List_of_Falcon_9_and_Falcon_Heavy_launches_(2020–2022)",
+   "type": "very_large",
+   "status": 200,
+   "sha256": "6d98b8a3baa2f2b1ceac80701b2c79916287573c85fee23a36ae1d394b9e1dcb",
+   "bytes": 1978332,
+   "main_words": 23893,
+   "js_dependent": false,
+   "must": [
+    "53° to expand internet constellation. Used a",
+    "Raja Chari as well as German ESA",
+    "the first Globalstar satellite since 2013, a spare satellite that was",
+    "satellite be launched into a lower-energy orbit than a"
+   ],
+   "noise": [
+    "About Wikipedia",
+    "Toggle Statistics subsection",
+    "Legal & safety contacts"
+   ],
+   "structure": [
+    {
+     "type": "heading",
+     "text": "Launch outcomes",
+     "level": 3
+    },
+    {
+     "type": "link",
+     "text": "GTO",
+     "href": "https://en.wikipedia.org/wiki/Geostationary_transfer_orbit"
+    },
+    {
+     "type": "list",
+     "text": "Drone-ship failure"
+    }
+   ],
+   "split": "heldout"
+  },
+  {
+   "id": "30",
+   "url": "https://www.rfc-editor.org/rfc/rfc2616.txt",
+   "type": "plaintext_json",
+   "status": 200,
+   "sha256": "10211d2885196b97b1c78e1672f3f68ae97c294596ef2b7fd890cbd30a3427bf",
+   "bytes": 422279,
+   "js_dependent": false,
+   "main_words": 57897,
+   "must": [
+    "token [\"/\" product-version] product-version = token",
+    "response could be unacceptable, a user agent SHOULD temporarily stop receipt",
+    "messages sent with other content-codings. The server",
+    "itself is end-to-end; it MUST be forwarded if"
+   ],
+   "noise": null,
+   "structure": [],
+   "split": "heldout"
+  }
+ ],
+ "blocked": [
+  {
+   "url": "https://stackoverflow.com/questions/231767/what-does-the-yield-keyword-do-in-python",
+   "type": "forum_qa",
+   "http_status": 403,
+   "bytes": 5397,
+   "reason": "bot wall"
+  },
+  {
+   "url": "https://old.reddit.com/r/programming/",
+   "type": "forum_qa",
+   "http_status": 403,
+   "bytes": 189908,
+   "reason": "bot wall"
+  },
+  {
+   "url": "https://www.nytimes.com/",
+   "type": "news_blog",
+   "http_status": 403,
+   "bytes": 771,
+   "reason": "bot wall"
+  },
+  {
+   "url": "https://lite.cnn.com/2024/01/01/world/index.html",
+   "type": "news_blog",
+   "http_status": 404,
+   "bytes": 171,
+   "reason": "page does not exist"
+  },
+  {
+   "url": "https://unix.stackexchange.com/questions/1/",
+   "type": "forum_qa",
+   "http_status": 403,
+   "bytes": 5219,
+   "reason": "bot wall (Stack Exchange network)"
+  },
+  {
+   "url": "https://serverfault.com/questions/1/",
+   "type": "forum_qa",
+   "http_status": 403,
+   "bytes": 5197,
+   "reason": "bot wall (Stack Exchange network)"
+  },
+  {
+   "url": "https://blog.rust-lang.org/2024/05/02/Rust-1.78.0.html",
+   "type": "news_blog",
+   "http_status": 200,
+   "bytes": 460,
+   "reason": "moved: redirect stub of 460 bytes, no content"
+  }
+ ]
+}

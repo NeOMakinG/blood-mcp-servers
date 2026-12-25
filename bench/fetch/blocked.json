@@ -1,0 +1,51 @@
+[
+ {
+  "url": "https://stackoverflow.com/questions/231767/what-does-the-yield-keyword-do-in-python",
+  "type": "forum_qa",
+  "http_status": 403,
+  "bytes": 5397,
+  "reason": "bot wall"
+ },
+ {
+  "url": "https://old.reddit.com/r/programming/",
+  "type": "forum_qa",
+  "http_status": 403,
+  "bytes": 189908,
+  "reason": "bot wall"
+ },
+ {
+  "url": "https://www.nytimes.com/",
+  "type": "news_blog",
+  "http_status": 403,
+  "bytes": 771,
+  "reason": "bot wall"
+ },
+ {
+  "url": "https://lite.cnn.com/2024/01/01/world/index.html",
+  "type": "news_blog",
+  "http_status": 404,
+  "bytes": 171,
+  "reason": "page does not exist"
+ },
+ {
+  "url": "https://unix.stackexchange.com/questions/1/",
+  "type": "forum_qa",
+  "http_status": 403,
+  "bytes": 5219,
+  "reason": "bot wall (Stack Exchange network)"
+ },
+ {
+  "url": "https://serverfault.com/questions/1/",
+  "type": "forum_qa",
+  "http_status": 403,
+  "bytes": 5197,
+  "reason": "bot wall (Stack Exchange network)"
+ },
+ {
+  "url": "https://blog.rust-lang.org/2024/05/02/Rust-1.78.0.html",
+  "type": "news_blog",
+  "http_status": 200,
+  "bytes": 460,
+  "reason": "moved: redirect stub of 460 bytes, no content"
+ }
+]
