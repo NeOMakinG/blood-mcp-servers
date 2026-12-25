@@ -1,0 +1,64 @@
+namespace bmcp
+
+test "robots: disallow, allow override, longest match wins" {
+    let t = "User-agent: *\nDisallow: /private\nAllow: /private/ok\nDisallow: /tmp$\n"
+    assert robots_allows(t, "bmcp-fetch/1", "/public")
+    assert !robots_allows(t, "bmcp-fetch/1", "/private/x")
+    assert robots_allows(t, "bmcp-fetch/1", "/private/ok/page")
+    assert !robots_allows(t, "bmcp-fetch/1", "/tmp")
+    assert robots_allows(t, "bmcp-fetch/1", "/tmp/x")
+}
+
+test "robots: specific agent group beats star, wildcard and anchor" {
+    let t = "User-agent: *\nDisallow: /\n\nUser-agent: bmcp-fetch\nDisallow: /a/*/secret$\n"
+    assert robots_allows(t, "bmcp-fetch/0.1", "/anything")
+    assert !robots_allows(t, "bmcp-fetch/0.1", "/a/b/secret")
+    assert robots_allows(t, "bmcp-fetch/0.1", "/a/b/secret/more")
+    assert !robots_allows(t, "otherbot", "/anything")
+}
+
+test "robots: empty, comments, junk, empty disallow" {
+    assert robots_allows("", "x", "/a")
+    assert robots_allows("# nothing\nSitemap: http://x/s.xml\nDisallow:\n", "x", "/a")
+    assert robots_allows("User-agent: *\nDisallow:\n", "x", "/a")
+    assert !robots_allows("User-agent: *\r\nDisallow: /a # note\r\n", "x", "/a/b")
+}
+
+test "robots: a file cannot multiply its own rules; agent token is the product name" {
+    let t = "User-agent: *\nUser-agent: *\nUser-agent: *\nDisallow: /private\n"
+    assert !robots_allows(t, "bmcp-fetch/0.1 (Autonomous; +https://github.com/x/y)", "/private/a")
+    let u = "User-agent: github\nDisallow: /\n"
+    assert robots_allows(u, "bmcp-fetch/0.1 (Autonomous; +https://github.com/x/y)", "/a")
+}
+
+test "robots: hostile file with 19000 agent lines and 500 wildcard rules stays fast" {
+    let t: str = ""
+    for _ in 0..19000 { t.push("User-agent: *\n") }
+    let pat: str = "a".repeat(120)
+    for _ in 0..500 { t.push("Disallow: /*${pat}b\n") }
+    let path: str = "/${"a".repeat(2000)}"
+    assert robots_allows(t, "bmcp-fetch/1", path)
+}
+
+test "robots: BOM, CR-only lines and percent-escaped unreserved characters" {
+    assert !robots_allows("\u{FEFF}User-agent: *\nDisallow: /private\n", "bmcp-fetch/1", "/private/x")
+    assert !robots_allows("User-agent: *\rDisallow: /private\r", "bmcp-fetch/1", "/private/x")
+    assert !robots_allows("User-agent: *\nDisallow: /private\n", "bmcp-fetch/1", "/%70rivate/x")
+    assert robots_allows("User-agent: *\nDisallow: /private\n", "bmcp-fetch/1", "/p%2Frivate")
+}
+
+test "robots: percent-escaped unreserved characters in rules" {
+    assert !robots_allows("User-agent: *\nDisallow: /%70rivate\n", "bmcp-fetch/1", "/private")
+    assert !robots_allows("User-agent: *\nDisallow: /%7Ejoe/\n", "bmcp-fetch/1", "/~joe/x")
+}
+
+test "robots: non-ASCII rules match their percent-encoded paths" {
+    assert !robots_allows("User-agent: *\nDisallow: /café\n", "bmcp-fetch/1", "/caf%C3%A9")
+    assert !robots_allows("User-agent: *\nDisallow: /caf%c3%a9\n", "bmcp-fetch/1", "/caf%C3%A9/x")
+}
+
+test "rules with characters the request line escapes still match" {
+    assert !robots_allows("User-agent: *\nDisallow: /a|b\n", "bmcp-fetch", "/a%7Cb")
+    assert !robots_allows("User-agent: *\nDisallow: /pre fix\n", "bmcp-fetch", "/pre%20fix")
+    assert !robots_allows("User-agent: *\nDisallow: /q{x}\n", "bmcp-fetch", "/q%7Bx%7D")
+}

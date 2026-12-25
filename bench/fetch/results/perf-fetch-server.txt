@@ -1,0 +1,9 @@
+# bench/fetch/perf_server.py, release build, 15 interleaved runs, medians; every fetch call checked to have succeeded. Heavy-job lock held.
+Fri Dec 25 03:47:44 AM CET 2026
+               total        used        free      shared  buff/cache   available
+Mem:             122          93           8          11          33          28
+NAME      USED
+/swap.img   8G
+5.24 6.09 6.35 5/2280 2557316
+mcp-server-fetch   start->tools/list   418.2 ms | idle USS   81.9 MB | sampled peak USS during one call (server + children, 2 ms sampler)   84.3 MB | USS after call   84.3 MB | max child processes seen 0
+bmcp fetch         start->tools/list     1.2 ms | idle USS    1.2 MB | sampled peak USS during one call (server + children, 2 ms sampler)    4.4 MB | USS after call    1.4 MB | max child processes seen 1

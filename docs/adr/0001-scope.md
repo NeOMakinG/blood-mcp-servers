@@ -55,6 +55,9 @@ best native alternative.
    and the Go `mark3labs/mcp-filesystem-server` with the same harness (startup, RSS, size, latency).
    Build it only if we beat them on something. Otherwise it ships for one-binary convenience and we
    claim no win over them.
+   **Update 2026-12-25: measured, not built.** Both rivals start in about 1 ms and idle at about 1.5 MB, so
+   no start-up or idle-memory advantage is shown (a server was not built and operation latency was not
+   measured; ours would be smaller on disk). See `docs/research/filesystem-rivals.md`.
 4. Stretch: `memory` or `sqlite` (read-only by default).
 
 ### Git write tools: not in v0.1 (decision)
@@ -76,7 +79,7 @@ default, with `--no-verify`-style hook suppression and their own security tests.
 
 ### Surface: one multi-server binary, `bmcp`
 
-`bmcp fs <roots...>`, `bmcp git`, `bmcp fetch`. Reasons: one artifact to download and sign, shared
+`bmcp git`, `bmcp fetch` (and `bmcp fs <roots...>`, not built: see the 2026-12-25 update below). Reasons: one artifact to download and sign, shared
 protocol and security code, one release and CI. Cost: a few more KB per server, which the size
 benchmark reports. If the measured size or startup penalty over a single-purpose build is
 significant, we add per-server build targets (`bmcp-fs`) from the same code.

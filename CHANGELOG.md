@@ -1,9 +1,10 @@
 # Changelog
 
 ## 0.1.0 (not yet released)
-First release: one binary, `bmcp`, with one server.
+First release: one binary, `bmcp`, with two servers.
 
 ### Added
+- `bmcp fetch`: tool `fetch` (`url`, `max_length`, `start_index`, `raw`, `timeout_ms`) with the official server's paging and robots.txt behaviour; system `curl` transport behind a strict URL parser, a public-address policy, address pinning and manually checked redirects; own HTML-to-Markdown converter; clear message for pages that need JavaScript. Benchmarks: round 1 no-go under its rules, round 2 pass, both published (docs/fetch.md, docs/research/fetch-benchmark-rules.md). Needs `curl` on the system.
 - `bmcp git`: a read-only git MCP server with seven tools (`git_status`, `git_diff_unstaged`, `git_diff_staged`, `git_diff`, `git_log`, `git_show`, `git_branch`). Tool names and arguments match the official `mcp-server-git` for these tools; differences are listed in docs/compat.md. No write tools (add, commit, checkout, reset, merge).
 - MCP protocol revisions 2025-06-18, 2025-11-25 and 2026-07-28 (tests/protocol.py); tested with Claude Code, Codex, opencode and the MCP Inspector (docs/clients.md).
 - `--repository PATH` (repeatable) restricts which repositories can be named. It is not a sandbox against a hostile repository's own files (docs/security.md).

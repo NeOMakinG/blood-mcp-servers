@@ -1,10 +1,10 @@
 # blood-mcp-servers
 
 Tiny native [MCP](https://modelcontextprotocol.io) servers written in [Blood](https://github.com/anomalyco/blood), shipped as
-one binary, `bmcp`. So far there is one server: **`bmcp git`, a read-only git server** (status, diffs, log, show, branches; no
-add/commit/checkout/reset/merge; some calls, like an unstaged diff, may refresh git's index cache, see docs/compat.md). No Node or Python runtime, about 0.9 MB, about 1.4 ms to answer `tools/list`, a few MB per session.
+one binary, `bmcp`. Two servers so far: **`bmcp git`, a read-only git server** (status, diffs, log, show, branches; no
+add/commit/checkout/reset/merge; some calls, like an unstaged diff, may refresh git's index cache, see docs/compat.md) and **`bmcp fetch`, a web page fetcher** that returns pages as Markdown behind an address policy (see below). No Node or Python runtime, about 1.1 MB, about 1.2 ms to answer `tools/list`, a few MB per session.
 
-**Status: pre-alpha.** `git` works. `fetch` is under consideration (it is built only if it passes a quality benchmark) and `filesystem` is planned, see [ADR 0001](docs/adr/0001-scope.md).
+**Status: pre-alpha.** `git` and `fetch` work; `filesystem` is not planned: native rivals already start in about a millisecond ([docs/research/filesystem-rivals.md](docs/research/filesystem-rivals.md), [ADR 0001](docs/adr/0001-scope.md)).
 It has the same tool names and arguments as the official `mcp-server-git` for these seven tools, with listed differences ([docs/compat.md](docs/compat.md)). It is **not** a full drop-in: it lacks the official write tools and also `git_remote` and `git_diff_summary`, and with `--repository` it refuses some repositories (initialised submodules, shared clones, `include` config).
 
 ## Quick start
@@ -37,11 +37,19 @@ Status and unstaged-diff calls are a tie with the official server (`git_diff` wa
 **Gap:** no git write tools (add, commit, checkout, reset, merge, create_branch) and no `git_remote` or `git_diff_summary` in v0.1.
 Method, caveats and receipts: [BENCHMARKS.md](BENCHMARKS.md), [bench/receipts.json](bench/receipts.json).
 
+## Fetch
+`bmcp fetch` has the tool `fetch` (same name and arguments as the official `mcp-server-fetch`, with paging and robots.txt support; the differences are listed in docs/fetch.md). It uses the system `curl` and refuses private, loopback and link-local addresses, re-checks every redirect and pins the checked address. It **keeps more of the page than the official server on 38 test pages** (recall 0.95 against 0.84 over the two benchmark rounds, headings, links, code and tables kept: structure 0.94 against 0.65), and starts in 1.2 ms against 418 ms with about 1.2 MB instead of 82 MB per idle session.
+Limits: it runs no JavaScript (pages that need it give a clear message, not an empty result); Chinese and Korean pages were not tested and only one Japanese page was; two pages were much worse than the official server (a German news page, recall 0.25 against 0.75, and a GitHub source-file page, 0.00 against 1.00); output is longer; 38 pages is a small sample. The first benchmark round was a no-go under its rules (size rule 1.28 against 1.25) and is published next to the passing second round: [docs/research/fetch-benchmark-rules.md](docs/research/fetch-benchmark-rules.md). Details, safety design and the list of differences: [docs/fetch.md](docs/fetch.md).
+```sh
+claude mcp add fetch -- "$PWD/build/bmcp" fetch
+```
+
 ## Security
+Fetched pages are untrusted text and can carry prompt injection; the address policy protects your network, not your model. See [docs/fetch.md](docs/fetch.md).
 Read [docs/security.md](docs/security.md), including the prompt-injection warning (repository contents are data) and the limits of `--repository`: it restricts which repositories can be named, it is **not** a sandbox against a hostile repository's own files; sandbox the process if the repositories are untrusted.
 
 ## Tests
-CI runs everything below on Linux x86-64 and macOS arm64. `make test`: Blood unit tests (`blood test bmcp`), `tests/protocol.py` (MCP revisions 2025-06-18, 2025-11-25, 2026-07-28) and `tests/git_security.py` (hostile-repo, injection and allowed-repository suite; the execution and leak
+CI runs everything below on Linux x86-64 and macOS arm64. `make test`: Blood unit tests (`blood test bmcp`), `tests/protocol.py` (MCP revisions 2025-06-18, 2025-11-25, 2026-07-28) and `tests/fetch_security.py` (live local attackers for fetch: redirects to metadata and loopback, odd IPv4/IPv6 forms, proxies, bad certificates, size and time limits) and `tests/git_security.py` (hostile-repo, injection and allowed-repository suite; the execution and leak
 fixtures carry a control showing that plain git really does run or read the thing, listed in the test output). `make parity` (needs `mcp-server-git` installed) runs `tests/parity_git.py`.
 
 ## License

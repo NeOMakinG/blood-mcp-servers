@@ -1,0 +1,146 @@
+/// A small robots.txt reader (RFC 9309 subset): groups by User-agent, longest matching rule wins,
+/// Allow beats Disallow on a tie, `*` and `$` in patterns. The input is capped by the caller.
+namespace bmcp
+
+priv fn lc(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        let d: u32 = if c >= 65u32 && c <= 90u32 { c + 32u32 } else { c }
+        std.text.push_scalar(mut out, d)
+    }
+    out
+}
+
+/// Does `pat` (robots syntax: `*` any run, trailing `$` anchor) match the start of `path`?
+priv fn pat_matches(pat: str, path: str) -> bool {
+    let anchored: bool = pat.ends_with("$")
+    let p: str = if anchored { pat[0u64..pat.len() - 1u64].clone() } else { pat.clone() }
+    let pi: u64 = 0u64
+    let si: u64 = 0u64
+    let star: u64 = 0u64
+    let mark: u64 = 0u64
+    let have_star: bool = false
+    while si < path.len() {
+        if !anchored && pi == p.len() { return true }
+        if pi < p.len() && p.byte(pi) == 42u8 { have_star = true; star = pi; mark = si; pi = pi + 1u64; continue }
+        if pi < p.len() && p.byte(pi) == path.byte(si) { pi = pi + 1u64; si = si + 1u64; continue }
+        if have_star { mark = mark + 1u64; si = mark; pi = star + 1u64; continue }
+        return false
+    }
+    while pi < p.len() && p.byte(pi) == 42u8 { pi = pi + 1u64 }
+    pi == p.len()
+}
+
+/// One spelling for a path or rule: escapes of unreserved characters decoded (`%70` is `p`), other escapes
+/// upper-cased (`%c3` is `%C3`), raw non-ASCII bytes escaped (`é` is `%C3%A9`), so a rule and a URL path compare equal.
+priv fn unreserved_decoded(t: str) -> str {
+    let out: str = ""
+    let hx: str = "0123456789ABCDEF"
+    let i: u64 = 0u64
+    while i < t.len() {
+        let c: u8 = t.byte(i)
+        if c == 37u8 && i + 2u64 < t.len() + 0u64 {
+            let h: u64 = hexv(t.byte(i + 1u64))
+            let l: u64 = hexv(t.byte(i + 2u64))
+            if h < 16u64 && l < 16u64 {
+                let v: u64 = h * 16u64 + l
+                if (v >= 97u64 && v <= 122u64) || (v >= 65u64 && v <= 90u64) || (v >= 48u64 && v <= 57u64) || v == 45u64 || v == 46u64 || v == 95u64 || v == 126u64 {
+                    std.text.push_scalar(mut out, v.to_u32())
+                } else {
+                    out.push("%"); out.push(hx[h..h + 1u64]); out.push(hx[l..l + 1u64])
+                }
+                i = i + 3u64
+                continue
+            }
+        }
+        if c >= 128u8 {
+            let h: u64 = (c >> 4u8).to_u64()
+            let l: u64 = (c & 15u8).to_u64()
+            out.push("%"); out.push(hx[h..h + 1u64]); out.push(hx[l..l + 1u64])
+        } else if c <= 32u8 || c == 34u8 || c == 60u8 || c == 62u8 || c == 92u8 || c == 94u8 || c == 96u8 || c == 123u8 || c == 124u8 || c == 125u8 || c == 127u8 {
+            // characters the request line always carries escaped
+            let h: u64 = (c >> 4u8).to_u64()
+            let l: u64 = (c & 15u8).to_u64()
+            out.push("%"); out.push(hx[h..h + 1u64]); out.push(hx[l..l + 1u64])
+        } else {
+            std.text.push_scalar(mut out, c.to_u32())
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn hexv(c: u8) -> u64 {
+    if c >= 48u8 && c <= 57u8 { return (c - 48u8).to_u64() }
+    if c >= 97u8 && c <= 102u8 { return (c - 87u8).to_u64() }
+    if c >= 65u8 && c <= 70u8 { return (c - 55u8).to_u64() }
+    99u64
+}
+
+/// The product token of a user agent string: `bmcp-fetch/0.1 (...)` gives `bmcp-fetch`.
+priv fn product_token(ua: str) -> str {
+    let out: str = ""
+    for c in ua.chars() {
+        if c == 47u32 || c == 32u32 || c == 40u32 { break }
+        std.text.push_scalar(mut out, c)
+    }
+    lc(out)
+}
+
+/// Rules that apply to the agent (RFC 9309): the groups naming the agent's product token, else the `*`
+/// groups; repeated groups for the same agent are merged. Each group's rules are added once however many
+/// `User-agent` lines it has, and the total is capped, so a hostile file cannot multiply the matching work.
+priv fn rules_for(txt0: str, token: str) -> Vec<(str, bool)> {
+    let txt: str = txt0.replace("\r\n", "\n").replace("\r", "\n")
+    let txt: str = if txt.starts_with("\u{FEFF}") { txt[3u64..txt.len()].clone() } else { txt.clone() }
+    let specific: Vec<(str, bool)> = []
+    let star: Vec<(str, bool)> = []
+    let cur: Vec<(str, bool)> = []
+    let cur_star: bool = false
+    let cur_hit: bool = false
+    let in_rules: bool = false
+    let seen: u64 = 0u64
+    let any_hit: bool = false
+    for raw in txt.split("\n") {
+        seen = seen + 1u64
+        if seen > 20000u64 { break }
+        let line: str = raw.clone()
+        match find_pos(line.clone(), "#") { .Some(h) => { line = line[0u64..h].clone() }, .None => () }
+        line = line.trim().clone()
+        if line.is_empty() { continue }
+        let c: u64 = match find_pos(line.clone(), ":") { .Some(x) => x, .None => continue }
+        let key: str = lc(line[0u64..c].trim())
+        let val: str = line[c + 1u64..line.len()].trim().clone()
+        if key == "user-agent" {
+            if in_rules {
+                if cur_hit { for r in cur.clone() { if specific.len() < 500u64 { specific.push((r.0.clone(), r.1)) } } }
+                if cur_star { for r in cur.clone() { if star.len() < 500u64 { star.push((r.0.clone(), r.1)) } } }
+                cur = []; in_rules = false; cur_star = false; cur_hit = false
+            }
+            let a: str = lc(val)
+            if a == "*" { cur_star = true } else if !a.is_empty() && a == token { cur_hit = true; any_hit = true }
+        } else if key == "allow" || key == "disallow" {
+            in_rules = true
+            if cur.len() < 500u64 && val.len() <= 128u64 { cur.push((unreserved_decoded(val.clone()), key == "allow")) }
+        }
+    }
+    if cur_hit { for r in cur.clone() { if specific.len() < 500u64 { specific.push((r.0.clone(), r.1)) } } }
+    if cur_star { for r in cur.clone() { if star.len() < 500u64 { star.push((r.0.clone(), r.1)) } } }
+    if any_hit { specific } else { star }
+}
+
+/// True when `agent` may fetch `target` (path and query) under `txt`.
+pub fn robots_allows(txt: str, agent: str, target0: str) -> bool {
+    let rules = rules_for(txt, product_token(agent))
+    let target: str = unreserved_decoded(target0)
+    let best_len: u64 = 0u64
+    let allow: bool = true
+    for r in rules {
+        if r.0.is_empty() { continue }
+        if pat_matches(r.0.clone(), if target.len() > 512u64 { target[0u64..target.floor_char_boundary(512u64)].clone() } else { target.clone() }) {
+            let l: u64 = r.0.len()
+            if l > best_len || (l == best_len && r.1) { best_len = l; allow = r.1 }
+        }
+    }
+    allow
+}

@@ -1,0 +1,6 @@
+# bench/filesystem/perf.py, 15 interleaved runs, medians, Linux x86-64
+# Run under the heavy-job lock; free ~7 GB, available ~29 GB, swap full, load ~3.5 (conditions, not a quiet box).
+# Command: perf.py '{"<name>": ["<binary>", "<args>"...], ...}'  (binaries from the projects' release assets, root = one empty dir)
+rust-mcp-filesystem 0.5.1    start->tools/list     1.6 ms  idle USS    1.4 MB  tools=24
+mark3labs Go 0.11.1          start->tools/list     1.1 ms  idle USS    1.6 MB  tools=14
+bmcp git (ours)              start->tools/list     0.4 ms  idle USS    1.2 MB  tools=7

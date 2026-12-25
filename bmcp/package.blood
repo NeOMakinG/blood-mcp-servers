@@ -4,7 +4,7 @@ Package {
     version: "0.1.0"
     src: "src"
     entry: "bmcp.main"
-    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net]
     deps: [
         Dep { name: "mcp" }
         Dep { name: "mcp.stdio", caps: [.Stdio] }

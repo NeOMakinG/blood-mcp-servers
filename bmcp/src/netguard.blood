@@ -1,0 +1,455 @@
+/// URL parsing and address policy for `bmcp fetch`. The parser is deliberately strict: anything that
+/// different URL parsers (a browser, curl, this code) could read in different ways is refused, so the
+/// host we check is the host curl connects to. Addresses that are not on the public internet are refused
+/// unless the user starts the server with `--allow-private-ips` or `--allow-address`.
+namespace bmcp
+
+/// A checked absolute http(s) URL. `target` is the path and query as sent (bytes outside the
+/// URL-safe set percent-encoded, the fragment dropped).
+pub struct Url {
+    pub https: bool
+    pub host: str
+    pub port: u64
+    pub is_ip: bool
+    pub ip: Vec<u8> = []
+    pub target: str
+}
+
+priv fn hex_val(c: u8) -> i32 {
+    if c >= 48u8 && c <= 57u8 { return (c - 48u8).to_i32() }
+    if c >= 97u8 && c <= 102u8 { return (c - 97u8).to_i32() + 10 }
+    if c >= 65u8 && c <= 70u8 { return (c - 65u8).to_i32() + 10 }
+    -1
+}
+
+priv fn lower_ascii(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        let d: u32 = if c >= 65u32 && c <= 90u32 { c + 32u32 } else { c }
+        std.text.push_scalar(mut out, d)
+    }
+    out
+}
+
+/// One number of an inet_aton style IPv4 address: decimal, `0x` hex or leading-zero octal.
+priv fn parse_v4_part(p: str) -> Option<u64> {
+    if p.is_empty() || p.len() > 11u64 { return .None }
+    let base: u64 = 10u64
+    let i: u64 = 0u64
+    if p.len() >= 2u64 && p.byte(0u64) == 48u8 && (p.byte(1u64) == 120u8 || p.byte(1u64) == 88u8) { base = 16u64; i = 2u64; if p.len() == 2u64 { return .None } }
+    else if p.len() >= 2u64 && p.byte(0u64) == 48u8 { base = 8u64; i = 1u64 }
+    let v: u64 = 0u64
+    while i < p.len() {
+        let d: i32 = hex_val(p.byte(i))
+        if d < 0 || (d.to_u64()) >= base { return .None }
+        v = v * base + (d.to_u64())
+        if v > 0xFFFF_FFFFu64 { return .None }
+        i = i + 1u64
+    }
+    .Some(v)
+}
+
+/// Every IPv4 spelling inet_aton accepts (`127.1`, `0x7f.1`, `2130706433`, `0177.0.0.1`).
+/// Returns four octets, or none when the text is not a valid address of that kind.
+pub fn parse_ipv4_loose(s: str) -> Option<Vec<u8>> {
+    let parts: Vec<str> = s.split(".")
+    if parts.len() < 1u64 || parts.len() > 4u64 { return .None }
+    let nums: Vec<u64> = []
+    for p in parts {
+        match parse_v4_part(p.clone()) { .Some(v) => nums.push(v), .None => return .None }
+    }
+    let n: u64 = nums.len()
+    let total: u64 = 0u64
+    let i: u64 = 0u64
+    while i + 1u64 < n {
+        if nums[i] > 255u64 { return .None }
+        total = total * 256u64 + nums[i]
+        i = i + 1u64
+    }
+    // the last number fills the remaining bytes
+    let rest: u64 = 4u64 - (n - 1u64)
+    let limit: u64 = if rest == 4u64 { 0xFFFF_FFFFu64 } else if rest == 3u64 { 0xFF_FFFFu64 } else if rest == 2u64 { 0xFFFFu64 } else { 0xFFu64 }
+    if nums[n - 1u64] > limit { return .None }
+    let k: u64 = 0u64
+    while k < rest { total = total * 256u64; k = k + 1u64 }
+    total = total + nums[n - 1u64]
+    .Some([((total >> 24u64) & 255u64).to_u8(), ((total >> 16u64) & 255u64).to_u8(), ((total >> 8u64) & 255u64).to_u8(), (total & 255u64).to_u8()])
+}
+
+/// Strict dotted-quad: exactly four decimal numbers without leading zeros (what DNS gives back).
+priv fn parse_ipv4_strict(s: str) -> Option<Vec<u8>> {
+    let parts: Vec<str> = s.split(".")
+    if parts.len() != 4u64 { return .None }
+    let out: Vec<u8> = []
+    for p in parts {
+        if p.is_empty() || p.len() > 3u64 || (p.len() > 1u64 && p.byte(0u64) == 48u8) { return .None }
+        let v: u64 = 0u64
+        let j: u64 = 0u64
+        while j < p.len() {
+            let c: u8 = p.byte(j)
+            if c < 48u8 || c > 57u8 { return .None }
+            v = v * 10u64 + ((c - 48u8).to_u64())
+            j = j + 1u64
+        }
+        if v > 255u64 { return .None }
+        out.push(v.to_u8())
+    }
+    .Some(out)
+}
+
+/// IPv6 text (no brackets, no zone) to 16 bytes. Accepts `::` compression and an IPv4 tail.
+pub fn parse_ipv6(s: str) -> Option<Vec<u8>> {
+    if s.is_empty() || s.contains("%") || s.contains("[") { return .None }
+    let head: str = s.clone()
+    let tail4: Vec<u8> = []
+    // an embedded IPv4 address in the last group
+    let lastc: u64 = 0u64
+    let found: bool = false
+    let i: u64 = 0u64
+    while i < s.len() { if s.byte(i) == 58u8 { lastc = i; found = true }; i = i + 1u64 }
+    if !found { return .None }
+    let tailtxt: str = s[lastc + 1u64..s.len()].clone()
+    if tailtxt.contains(".") {
+        match parse_ipv4_strict(tailtxt) { .Some(v) => { tail4 = v }, .None => return .None }
+        head = "${s[0u64..lastc + 1u64]}0:0"
+    }
+    let dbl: u64 = 0u64
+    let nd: u64 = 0u64
+    let j: u64 = 0u64
+    while j + 1u64 < head.len() { if head.byte(j) == 58u8 && head.byte(j + 1u64) == 58u8 { nd = nd + 1u64; dbl = j }; j = j + 1u64 }
+    if nd > 1u64 { return .None }
+    if head.contains(":::") { return .None }
+    let left: Vec<str> = []
+    let right: Vec<str> = []
+    if nd == 1u64 {
+        let l: str = head[0u64..dbl].clone()
+        let r: str = head[dbl + 2u64..head.len()].clone()
+        if !l.is_empty() { left = l.split(":") }
+        if !r.is_empty() { right = r.split(":") }
+    } else { left = head.split(":") }
+    let groups: Vec<u64> = []
+    let all: Vec<Vec<str>> = [left.clone(), right.clone()]
+    let lg: Vec<u64> = []
+    let rg: Vec<u64> = []
+    let side: u64 = 0u64
+    for part in all {
+        for g in part {
+            if g.is_empty() || g.len() > 4u64 { return .None }
+            let v: u64 = 0u64
+            let k: u64 = 0u64
+            while k < g.len() {
+                let d: i32 = hex_val(g.byte(k))
+                if d < 0 { return .None }
+                v = v * 16u64 + (d.to_u64())
+                k = k + 1u64
+            }
+            if side == 0u64 { lg.push(v) } else { rg.push(v) }
+        }
+        side = side + 1u64
+    }
+    let total: u64 = lg.len() + rg.len()
+    if nd == 0u64 && total != 8u64 { return .None }
+    if nd == 1u64 && total > 7u64 { return .None }
+    for v in lg { groups.push(v) }
+    let pad: u64 = 8u64 - total
+    let z: u64 = 0u64
+    if nd == 1u64 { while z < pad { groups.push(0u64); z = z + 1u64 } }
+    for v in rg { groups.push(v) }
+    if groups.len() != 8u64 { return .None }
+    let out: Vec<u8> = []
+    for v in groups { out.push(((v >> 8u64) & 255u64).to_u8()); out.push((v & 255u64).to_u8()) }
+    if tail4.len() == 4u64 { out[12u64] = tail4[0u64].clone(); out[13u64] = tail4[1u64].clone(); out[14u64] = tail4[2u64].clone(); out[15u64] = tail4[3u64].clone() }
+    .Some(out)
+}
+
+/// An address as printed by the resolver (IPv4 dotted or IPv6 text).
+pub fn parse_ip_text(s: str) -> Option<Vec<u8>> {
+    if s.contains(":") { parse_ipv6(s) } else { parse_ipv4_strict(s) }
+}
+
+priv fn v4_blocked(a: Vec<u8>) -> bool {
+    let a0: u8 = a[0u64].clone()
+    let a1: u8 = a[1u64].clone()
+    let a2: u8 = a[2u64].clone()
+    if a0 == 0u8 || a0 == 10u8 || a0 == 127u8 || a0 >= 224u8 { return true }
+    if a0 == 100u8 && a1 >= 64u8 && a1 <= 127u8 { return true }
+    if a0 == 169u8 && a1 == 254u8 { return true }
+    if a0 == 168u8 && a1 == 63u8 && a2 == 129u8 && a.len() == 4u64 && a[3u64] == 16u8 { return true }
+    if a0 == 172u8 && a1 >= 16u8 && a1 <= 31u8 { return true }
+    if a0 == 192u8 && a1 == 168u8 { return true }
+    if a0 == 192u8 && a1 == 0u8 && (a2 == 0u8 || a2 == 2u8) { return true }
+    if a0 == 192u8 && a1 == 88u8 && a2 == 99u8 { return true }
+    if a0 == 198u8 && (a1 == 18u8 || a1 == 19u8) { return true }
+    if a0 == 198u8 && a1 == 51u8 && a2 == 100u8 { return true }
+    if a0 == 203u8 && a1 == 0u8 && a2 == 113u8 { return true }
+    false
+}
+
+/// True when the address is not a public unicast address (loopback, private, link-local including
+/// cloud metadata, carrier-grade NAT, multicast, documentation, reserved, and IPv6 forms that wrap
+/// an IPv4 address: mapped, compatible, NAT64, 6to4).
+pub fn ip_blocked(ip: Vec<u8>) -> bool {
+    if ip.len() == 4u64 { return v4_blocked(ip) }
+    if ip.len() != 16u64 { return true }
+    let allzero_to10: bool = true
+    let i: u64 = 0u64
+    while i < 10u64 { if ip[i] != 0u8 { allzero_to10 = false }; i = i + 1u64 }
+    let v4: Vec<u8> = [ip[12u64], ip[13u64], ip[14u64], ip[15u64]]
+    if allzero_to10 {
+        // :: and ::1, ::ffff:a.b.c.d (mapped), ::a.b.c.d (compatible)
+        if ip[10u64] == 255u8 && ip[11u64] == 255u8 { return v4_blocked(v4) }
+        return true
+    }
+    let b0: u8 = ip[0u64].clone()
+    let b1: u8 = ip[1u64].clone()
+    if b0 == 0u8 && b1 == 0x64u8 && ip[2u64] == 0xffu8 && ip[3u64] == 0x9bu8 {
+        // 64:ff9b::/96 NAT64 embeds an IPv4 address; 64:ff9b:1::/48 is local-use
+        let z: bool = true
+        let k: u64 = 4u64
+        while k < 12u64 { if ip[k] != 0u8 { z = false }; k = k + 1u64 }
+        if z { return v4_blocked(v4) }
+        return true
+    }
+    if b0 == 0x20u8 && b1 == 0x02u8 { return v4_blocked([ip[2u64], ip[3u64], ip[4u64], ip[5u64]]) }
+    if b0 == 0x20u8 && b1 == 0x01u8 && ip[2u64] == 0u8 && ip[3u64] == 0u8 { return true }
+    if b0 == 0x20u8 && b1 == 0x01u8 && ip[2u64] == 0x0du8 && ip[3u64] == 0xb8u8 { return true }
+    if b0 == 0x20u8 && b1 == 0x01u8 && ip[2u64] == 0u8 && ((ip[3u64] & 0xf0u8) == 0x10u8 || (ip[3u64] & 0xf0u8) == 0x20u8 || ip[3u64] == 0x02u8) { return true }
+    if b0 == 0x3fu8 && b1 == 0xffu8 && (ip[2u64] & 0xf0u8) == 0u8 { return true }
+    if b0 == 0x01u8 && b1 == 0u8 && ip[2u64] == 0u8 && ip[3u64] == 0u8 && ip[4u64] == 0u8 && ip[5u64] == 0u8 && ip[6u64] == 0u8 && ip[7u64] == 0u8 { return true }
+    if (b0 & 0xfeu8) == 0xfcu8 { return true }
+    if b0 == 0xfeu8 && (b1 & 0xc0u8) != 0u8 { return true }
+    if b0 == 0xffu8 { return true }
+    // only global unicast 2000::/3 is reachable
+    if (b0 & 0xe0u8) != 0x20u8 { return true }
+    false
+}
+
+priv fn is_host_char(c: u8) -> bool {
+    (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) || c == 45u8 || c == 46u8 || c == 95u8
+}
+
+/// Percent-encodes bytes that must not appear raw in a request target; existing `%XX` stay as they are.
+priv fn encode_target(s: str) -> Result<str, str> {
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < s.len() {
+        let c: u8 = s.byte(i)
+        if c < 33u8 || c == 127u8 {
+            if c == 32u8 { out.push("%20"); i = i + 1u64; continue }
+            return .Err("URL contains a control character")
+        }
+        if c == 92u8 { return .Err("URL contains a backslash") }
+        if c >= 128u8 {
+            let hx: str = "0123456789ABCDEF"
+            out.push("%"); out.push(hx[(c >> 4u8).to_u64()..(c >> 4u8).to_u64() + 1u64]); out.push(hx[(c & 15u8).to_u64()..(c & 15u8).to_u64() + 1u64])
+            i = i + 1u64
+            continue
+        }
+        if c == 34u8 || c == 60u8 || c == 62u8 || c == 96u8 || c == 123u8 || c == 125u8 || c == 124u8 || c == 94u8 {
+            let hx: str = "0123456789ABCDEF"
+            out.push("%"); out.push(hx[(c >> 4u8).to_u64()..(c >> 4u8).to_u64() + 1u64]); out.push(hx[(c & 15u8).to_u64()..(c & 15u8).to_u64() + 1u64])
+            i = i + 1u64
+            continue
+        }
+        // push the single ASCII byte
+        std.text.push_scalar(mut out, c.to_u32())
+        i = i + 1u64
+    }
+    .Ok(out)
+}
+
+/// Parses and checks `raw`. Refuses: other schemes, userinfo, backslashes, control characters,
+/// non-ASCII hosts (use the `xn--` form), IPv6 zone ids, malformed or ambiguous IPv4 forms, ports
+/// outside 1-65535. One trailing dot on a host name is dropped.
+pub fn parse_url(raw: str) -> Result<Url, str> {
+    let s: str = raw.trim()
+    if s.is_empty() { return .Err("Empty URL") }
+    if s.len() > 8192u64 { return .Err("URL is longer than 8192 bytes") }
+    for c in s.chars() { if c < 33u32 || c == 127u32 { if c != 32u32 { return .Err("URL contains a control character") } } }
+    let low: str = lower_ascii(s.clone())
+    let https: bool = false
+    let rest: str = ""
+    if low.starts_with("https://") { https = true; rest = s[8u64..s.len()].clone() }
+    else if low.starts_with("http://") { rest = s[7u64..s.len()].clone() }
+    else { return .Err("Only http and https URLs are supported") }
+    // fragment is never sent
+    let nofrag: str = rest.clone()
+    match find_pos(rest.clone(), "#") { .Some(p) => { nofrag = rest[0u64..p].clone() }, .None => () }
+    let auth_end: u64 = nofrag.len()
+    let k: u64 = 0u64
+    while k < nofrag.len() {
+        let c: u8 = nofrag.byte(k)
+        if c == 47u8 || c == 63u8 { auth_end = k; break }
+        k = k + 1u64
+    }
+    let auth: str = nofrag[0u64..auth_end].clone()
+    let tail: str = nofrag[auth_end..nofrag.len()].clone()
+    if auth.contains("@") { return .Err("URLs with credentials (user@host) are not supported") }
+    if auth.contains("\\") { return .Err("URL contains a backslash") }
+    if auth.is_empty() { return .Err("URL has no host") }
+    let host_txt: str = ""
+    let port: u64 = if https { 443u64 } else { 80u64 }
+    let port_txt: str = ""
+    if auth.starts_with("[") {
+        let close: u64 = 0u64
+        let found: bool = false
+        let q: u64 = 0u64
+        while q < auth.len() { if auth.byte(q) == 93u8 { close = q; found = true; break }; q = q + 1u64 }
+        if !found { return .Err("Malformed IPv6 address") }
+        host_txt = auth[1u64..close].clone()
+        let after: str = auth[close + 1u64..auth.len()].clone()
+        if after.starts_with(":") { port_txt = after[1u64..after.len()].clone() }
+        else if !after.is_empty() { return .Err("Malformed URL authority") }
+        if host_txt.contains("%") { return .Err("IPv6 zone identifiers are not supported") }
+        match parse_ipv6(host_txt.clone()) {
+            .Some(ip) => {
+                if port_txt != "" || after.starts_with(":") { match parse_port(port_txt.clone()) { .Some(p) => { port = p }, .None => return .Err("Invalid port") } }
+                let t = encode_target(tail.clone())?
+                return .Ok(Url { https, host: host_txt.clone(), port, is_ip: true, ip, target: normalize_target(t) })
+            },
+            .None => return .Err("Malformed IPv6 address"),
+        }
+    }
+    let colon: u64 = 0u64
+    let has_colon: bool = false
+    let m: u64 = 0u64
+    while m < auth.len() { if auth.byte(m) == 58u8 { colon = m; has_colon = true; break }; m = m + 1u64 }
+    if has_colon {
+        host_txt = auth[0u64..colon].clone()
+        port_txt = auth[colon + 1u64..auth.len()].clone()
+        if port_txt.contains(":") { return .Err("Malformed URL authority") }
+        match parse_port(port_txt.clone()) { .Some(p) => { port = p }, .None => return .Err("Invalid port") }
+    } else { host_txt = auth.clone() }
+    let host: str = lower_ascii(host_txt)
+    for b in 0..host.len() {
+        let c: u8 = host.byte(b)
+        if c >= 128u8 { return .Err("Internationalised host names are not supported; use the xn-- (punycode) form") }
+        if !is_host_char(c) { return .Err("Host name contains a character that is not allowed") }
+    }
+    if host.ends_with(".") { host = host[0u64..host.len() - 1u64].clone() }
+    if host.is_empty() || host.len() > 253u64 || host.starts_with(".") || host.contains("..") || host.ends_with(".") { return .Err("Invalid host name") }
+    for lab in host.split(".") {
+        // a leading "-" would be read by curl as an option inside --resolve (it removes the pin)
+        if lab.len() > 63u64 || lab.starts_with("-") || lab.ends_with("-") { return .Err("Invalid host name") }
+    }
+    // a host whose last label looks numeric is an IPv4 address in some spelling, never a name
+    let labels: Vec<str> = host.split(".")
+    let last: str = labels[labels.len() - 1u64].clone()
+    let numeric: bool = last.starts_with("0x") || (last.len() > 0u64 && last.byte(0u64) >= 48u8 && last.byte(0u64) <= 57u8)
+    let t = encode_target(tail.clone())?
+    if numeric {
+        match parse_ipv4_loose(host.clone()) {
+            .Some(ip) => {
+                let canon: str = "${ip[0u64]}.${ip[1u64]}.${ip[2u64]}.${ip[3u64]}"
+                return .Ok(Url { https, host: canon, port, is_ip: true, ip, target: normalize_target(t) })
+            },
+            .None => return .Err("Invalid IPv4 address"),
+        }
+    }
+    .Ok(Url { https, host: host.clone(), port, is_ip: false, target: normalize_target(t) })
+}
+
+/// Request target with dot segments removed (`/a/../b`, `/./x`, `%2e%2e`) so that what we check, what the
+/// robots rules see and what curl sends are the same path.
+priv fn normalize_target(t: str) -> str {
+    if t.is_empty() { return "/" }
+    if t.starts_with("?") { return "/${t}" }
+    let q: u64 = match find_pos(t.clone(), "?") { .Some(x) => x, .None => t.len() }
+    let path: str = t[0u64..q].clone()
+    let query: str = t[q..t.len()].clone()
+    let segs: Vec<str> = []
+    let parts: Vec<str> = path.split("/")
+    let n: u64 = parts.len()
+    let i: u64 = 0u64
+    let trailing: bool = false
+    for sg in parts {
+        i = i + 1u64
+        let l: str = lower_ascii(sg.clone())
+        let dot: bool = l == "." || l == "%2e"
+        let dd: bool = l == ".." || l == ".%2e" || l == "%2e." || l == "%2e%2e"
+        if i == 1u64 && sg.is_empty() { continue }
+        if dot { if i == n { trailing = true }; continue }
+        if dd { if segs.len() > 0u64 { try { let _ = segs.pop()? } catch { std.NotFound { .. } => () } }; if i == n { trailing = true }; continue }
+        if sg.is_empty() { if i == n { trailing = true }; segs.push(sg.clone()); continue }
+        segs.push(sg.clone())
+    }
+    let out: str = "/${std.text.join(segs, "/")}"
+    if trailing && !out.ends_with("/") { out.push("/") }
+    "${out}${query}"
+}
+
+priv fn parse_port(p: str) -> Option<u64> {
+    if p.is_empty() || p.len() > 5u64 { return .None }
+    let v: u64 = 0u64
+    for c in p.chars() {
+        if c < 48u32 || c > 57u32 { return .None }
+        v = v * 10u64 + ((c - 48u32).to_u64())
+    }
+    if v < 1u64 || v > 65535u64 { return .None }
+    .Some(v)
+}
+
+/// Host names that always mean this machine or its network, refused (by `check_host`, before any address is used).
+pub fn name_blocked(host: str) -> bool {
+    host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") || host.ends_with(".localdomain") || host.ends_with(".home.arpa")
+}
+
+/// Text form of the origin (`https://host:port`), default ports left out.
+pub fn origin(u: Url) -> str {
+    let hs: str = if u.is_ip && u.ip.len() == 16u64 { "[${u.host}]" } else { u.host.clone() }
+    let scheme: str = if u.https { "https" } else { "http" }
+    let dflt: u64 = if u.https { 443u64 } else { 80u64 }
+    if u.port == dflt { "${scheme}://${hs}" } else { "${scheme}://${hs}:${u.port}" }
+}
+
+pub fn url_text(u: Url) -> str { "${origin(u.clone())}${u.target}" }
+
+/// Resolves a `Location` header against the URL it came from. Only http(s) targets are allowed.
+pub fn resolve_location(base: Url, loc: str) -> Result<Url, str> {
+    let l0: str = loc.trim().clone()
+    let l: str = match find_pos(l0.clone(), "#") { .Some(h) => l0[0u64..h].clone(), .None => l0.clone() }
+    if l.is_empty() { return .Err("Redirect without a target") }
+    let ll: str = lower_ascii(l.clone())
+    if ll.starts_with("http://") || ll.starts_with("https://") { return parse_url(l) }
+    if l.starts_with("//") { return parse_url("${if base.https { "https:" } else { "http:" }}${l}") }
+    if find_pos(l.clone(), ":") is .Some(p) {
+        // "scheme:..." (javascript:, file:, ftp:, data:): everything before the colon is scheme characters
+        let all_scheme: bool = p > 0u64
+        let q: u64 = 0u64
+        while q < p {
+            let c: u8 = l.byte(q)
+            if !((c >= 97u8 && c <= 122u8) || (c >= 65u8 && c <= 90u8) || (c >= 48u8 && c <= 57u8) || c == 43u8 || c == 45u8 || c == 46u8) { all_scheme = false }
+            q = q + 1u64
+        }
+        if all_scheme { return .Err("Redirect to an unsupported scheme") }
+    }
+    let o: str = origin(base.clone())
+    if l.starts_with("/") { return parse_url("${o}${l}") }
+    if l.starts_with("?") {
+        let path: str = base.target.clone()
+        match find_pos(path.clone(), "?") { .Some(q) => { path = path[0u64..q].clone() }, .None => () }
+        return parse_url("${o}${path}${l}")
+    }
+    if l.starts_with("#") { return parse_url("${o}${base.target}") }
+    // relative path: merge with the directory of the base path, then remove dot segments
+    let bp: str = base.target.clone()
+    match find_pos(bp.clone(), "?") { .Some(q) => { bp = bp[0u64..q].clone() }, .None => () }
+    let dir: str = bp.clone()
+    let cut: u64 = 0u64
+    let i: u64 = 0u64
+    while i < bp.len() { if bp.byte(i) == 47u8 { cut = i }; i = i + 1u64 }
+    dir = bp[0u64..cut + 1u64].clone()
+    let rel_path: str = l.clone()
+    let rel_tail: str = ""
+    match find_pos(l.clone(), "?") { .Some(q) => { rel_path = l[0u64..q].clone(); rel_tail = l[q..l.len()].clone() }, .None => () }
+    match find_pos(rel_path.clone(), "#") { .Some(q) => { rel_path = rel_path[0u64..q].clone() }, .None => () }
+    let segs: Vec<str> = []
+    for sg in "${dir}${rel_path}".split("/") {
+        if sg == "." || sg.is_empty() { continue }
+        if sg == ".." { if segs.len() > 0u64 { try { let _ = segs.pop()? } catch { std.NotFound { .. } => () } }; continue }
+        segs.push(sg.clone())
+    }
+    let joined: str = "/${std.text.join(segs, "/")}"
+    if rel_path.ends_with("/") || rel_path == "." || rel_path == ".." || rel_path.ends_with("/.") || rel_path.ends_with("/..") { if !joined.ends_with("/") { joined.push("/") } }
+    parse_url("${o}${joined}${rel_tail}")
+}

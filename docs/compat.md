@@ -4,6 +4,9 @@
 `pkg/mcp` negotiates 2025-06-18, 2025-11-25 and 2026-07-28 (stateless, `server/discover`). `bmcp` adds nothing on top.
 Real-client results (Claude Code, Codex, opencode, MCP Inspector) are in [clients.md](clients.md).
 
+## fetch
+See [fetch.md](fetch.md) for the list of differences from `mcp-server-fetch`.
+
 ## git (`bmcp git [--repository PATH]...`) vs `mcp-server-git` 2026.12.18
 Same tool names and arguments for: `git_status`, `git_diff_unstaged`, `git_diff_staged`, `git_diff`, `git_log`,
 `git_show`, `git_branch`. Output is identical, ignoring trailing newlines, on the repositories in `tests/parity_git.py` (linear history; merge, upstream ahead, UTC dates, remote branches, detached HEAD), except for the differences below. This list is the known set, not a proof of completeness.

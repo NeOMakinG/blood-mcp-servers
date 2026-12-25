@@ -1,0 +1,171 @@
+namespace bmcp
+
+priv fn blocked_host(u: str) -> bool {
+    match parse_url(u) {
+        .Ok(x) => if x.is_ip { ip_blocked(x.ip.clone()) } else { name_blocked(x.host.clone()) },
+        .Err(_) => true,
+    }
+}
+
+priv fn pu(s: str) -> Url { match parse_url(s) { .Ok(x) => x, .Err(_) => Url { https: false, host: "ERR", port: 0u64, is_ip: false, target: "" } } }
+priv fn ru(b: Url, s: str) -> Url { match resolve_location(b, s) { .Ok(x) => x, .Err(_) => Url { https: false, host: "ERR", port: 0u64, is_ip: false, target: "" } } }
+
+priv fn refused(u: str) -> bool { match parse_url(u) { .Ok(_) => false, .Err(_) => true } }
+
+test "parse_url accepts plain urls and normalises" {
+    let u = pu("https://Example.COM./a/b?q=1#frag")
+    assert u.https && u.host == "example.com" && u.port == 443u64 && u.target == "/a/b?q=1" && !u.is_ip
+    let v = pu("http://example.com:8080")
+    assert !v.https && v.port == 8080u64 && v.target == "/"
+    assert pu("http://example.com?x=1").target == "/?x=1"
+}
+
+test "parse_url refuses ambiguous or hostile forms" {
+    assert refused("ftp://example.com/")
+    assert refused("file:///etc/passwd")
+    assert refused("http://user@example.com/")
+    assert refused("http://user:pw@example.com/")
+    assert refused("http://example.com\\@evil.com/")
+    assert refused("http://exa mple.com/")
+    assert refused("http://example.com:99999/")
+    assert refused("http://example.com:0/")
+    assert refused("http://example.com:80:80/")
+    assert refused("http://[fe80::1%25eth0]/")
+    assert refused("http://[::1%eth0]/")
+    assert refused("http://bücher.de/")
+    assert refused("http:///path")
+    assert refused("http://example.com/x\ty")
+    assert refused("http://example..com/")
+    assert refused("")
+}
+
+test "odd IPv4 spellings of private addresses are caught" {
+    assert blocked_host("http://127.0.0.1/")
+    assert blocked_host("http://127.1/")
+    assert blocked_host("http://2130706433/")
+    assert blocked_host("http://0x7f000001/")
+    assert blocked_host("http://0x7f.0.0.1/")
+    assert blocked_host("http://0177.0.0.1/")
+    assert blocked_host("http://017700000001/")
+    assert blocked_host("http://0/")
+    assert blocked_host("http://169.254.169.254/latest/meta-data/")
+    assert blocked_host("http://2852039166/")
+    assert blocked_host("http://10.0.0.1/")
+    assert blocked_host("http://172.16.5.5/")
+    assert blocked_host("http://192.168.1.1/")
+    assert blocked_host("http://100.64.0.1/")
+    assert blocked_host("http://127.0.0.1./")
+    assert !blocked_host("http://93.184.216.34/")
+    assert !blocked_host("http://8.8.8.8/")
+    assert refused("http://1.2.3.4.5/")
+    assert refused("http://256.1.1.1/")
+    assert refused("http://1.2.3.09/")
+}
+
+test "IPv6 forms, including ones that wrap an IPv4 address" {
+    assert blocked_host("http://[::1]/")
+    assert blocked_host("http://[::]/")
+    assert blocked_host("http://[::ffff:127.0.0.1]/")
+    assert blocked_host("http://[::ffff:7f00:1]/")
+    assert blocked_host("http://[::ffff:169.254.169.254]/")
+    assert blocked_host("http://[64:ff9b::7f00:1]/")
+    assert blocked_host("http://[2002:7f00:1::]/")
+    assert blocked_host("http://[fe80::1]/")
+    assert blocked_host("http://[fc00::1]/")
+    assert blocked_host("http://[fd12:3456::1]/")
+    assert blocked_host("http://[ff02::1]/")
+    assert blocked_host("http://[2001:db8::1]/")
+    assert !blocked_host("http://[2606:4700:4700::1111]/")
+    assert !blocked_host("http://[2001:4860:4860::8888]:8080/")
+    assert refused("http://[::1/")
+    assert refused("http://[1:2:3]/")
+}
+
+test "names that mean this machine are blocked" {
+    assert blocked_host("http://localhost/")
+    assert blocked_host("http://LOCALHOST./")
+    assert blocked_host("http://a.localhost/")
+    assert blocked_host("http://printer.local/")
+    assert blocked_host("http://db.internal/")
+    assert !blocked_host("http://example.com/")
+}
+
+test "resolve_location follows relative and absolute redirects and refuses odd schemes" {
+    let b = pu("https://example.com/a/b/c?x=1")
+    assert url_text(ru(b.clone(), "/root")) == "https://example.com/root"
+    assert url_text(ru(b.clone(), "d")) == "https://example.com/a/b/d"
+    assert url_text(ru(b.clone(), "../d")) == "https://example.com/a/d"
+    assert url_text(ru(b.clone(), "//other.org/x")) == "https://other.org/x"
+    assert url_text(ru(b.clone(), "?y=2")) == "https://example.com/a/b/c?y=2"
+    assert url_text(ru(b.clone(), "http://127.0.0.1:9/")) == "http://127.0.0.1:9/"
+    match resolve_location(b.clone(), "file:///etc/passwd") { .Ok(_) => assert false, .Err(_) => () }
+    match resolve_location(b.clone(), "javascript:alert(1)") { .Ok(_) => assert false, .Err(_) => () }
+    match resolve_location(b.clone(), "ftp://x/") { .Ok(_) => assert false, .Err(_) => () }
+}
+
+priv fn lcg(x: u64) -> u64 { ((x * 1103515245u64 + 12345u64) % 2147483648u64) }
+
+test "fuzz: parse_url never traps and its output re-parses to itself" {
+    let seeds: Vec<str> = ["http://example.com/a?b=c#d", "https://[2606:4700::1111]:8443/x", "http://0x7f.1/", "http://user:pw@host:80/p", "http://127.0.0.1:99999", "https://exämple.com/ü", "http://a.b.c.d.e/", "HTTP://EXAMPLE.COM./%41", "http://[::ffff:1.2.3.4]/", "http://1.2.3/", "http://example.com\\x/", "http://example.com:/"]
+    let alphabet: Vec<str> = ["a", "b", ".", "/", ":", "[", "]", "@", "%", "#", "?", "\\", "0", "x", "1", "9", "-", " ", "\t", "é", "::", "25"]
+    let st: u64 = 12345u64
+    let n: u64 = 0u64
+    while n < 6000u64 {
+        st = lcg(st)
+        let base: str = seeds[(st >> 8u64) % seeds.len()].clone()
+        let cur: str = base.clone()
+        let k: u64 = 0u64
+        while k < 3u64 {
+            st = lcg(st)
+            let pos: u64 = (st >> 8u64) % (cur.len() + 1u64)
+            let pos2: u64 = cur.floor_char_boundary(pos)
+            st = lcg(st)
+            let ch: u64 = (st >> 8u64) % 22u64
+            let piece: str = alphabet[ch].clone()
+            cur = "${cur[0u64..pos2]}${piece}${cur[pos2..cur.len()]}"
+            k = k + 1u64
+        }
+        match parse_url(cur.clone()) {
+            .Ok(u) => {
+                let again = pu(url_text(u.clone()))
+                assert again.host == u.host && again.port == u.port && again.target == u.target && again.https == u.https
+                assert u.target.starts_with("/")
+                assert !u.host.is_empty()
+            },
+            .Err(_) => (),
+        }
+        n = n + 1u64
+    }
+}
+
+test "hyphen-led labels are refused (curl reads a leading dash in --resolve as an option)" {
+    assert refused("http://-x.example.com/")
+    assert refused("http://a.-b.example.com/")
+    assert refused("http://x-.example.com/")
+    assert !refused("http://a-b.example.com/")
+}
+
+test "a second trailing dot is refused, so name and numeric checks cannot be skipped" {
+    assert refused("http://localhost../")
+    assert refused("http://127.0.0.1../")
+    assert refused("http://foo.internal../")
+    assert !refused("http://example.com./")
+}
+
+test "dot segments are removed so the path we check is the path curl sends" {
+    assert pu("http://e.com/pub/../private/x").target == "/private/x"
+    assert pu("http://e.com/./private/x").target == "/private/x"
+    assert pu("http://e.com/pub/%2e%2e/private/x").target == "/private/x"
+    assert pu("http://e.com/a/b/..").target == "/a/"
+    assert pu("http://e.com/../../x?q=../y").target == "/x?q=../y"
+    assert pu("http://e.com/a//b/").target == "/a//b/"
+    assert pu("http://e.com").target == "/"
+}
+
+test "documentation and benchmarking IPv6 ranges are blocked" {
+    assert blocked_host("http://[3fff::1]/")
+    assert blocked_host("http://[2001:2::1]/")
+    let b = pu("https://example.com/a/b")
+    assert url_text(ru(b.clone(), "?n=a:b")) == "https://example.com/a/b?n=a:b"
+    assert url_text(ru(b.clone(), "x?u=http://q/")) == "https://example.com/a/x?u=http://q/"
+}

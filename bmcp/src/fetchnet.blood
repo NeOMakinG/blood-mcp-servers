@@ -1,0 +1,270 @@
+/// Transport for `bmcp fetch`: the system `curl` does the TLS and HTTP, this code decides which address
+/// it may talk to. Every request is checked against the address policy (netguard) and curl is told the
+/// exact addresses to use (`--resolve`), so a name that changes address between our check and curl's
+/// connect cannot reach anything we did not vet. Redirects are never followed by curl: we read the
+/// `Location`, parse it with our own strict parser, and run the same checks again for every hop.
+namespace bmcp
+
+pub struct NetCfg {
+    /// addresses (4 or 16 bytes) the user explicitly allows despite the public-address policy
+    pub allow: Vec<Vec<u8>>
+    pub user_agent: str
+    /// `--allow-private-ips`: skip the public-address policy altogether
+    pub allow_private: bool = false
+    /// time budget of one tool call in milliseconds (robots.txt, every redirect hop and the download share it)
+    pub timeout_ms: u64 = 30000
+    /// absolute deadline on the monotonic clock (ns), set per call; 0 = not set yet
+    pub deadline_ns: u64 = 0
+}
+
+pub struct Resp {
+    pub ok: bool
+    pub status: u64 = 0u64
+    pub ctype: str = ""
+    pub location: str = ""
+    pub body: str = ""
+    pub truncated: bool = false
+    pub err: str = ""
+}
+
+/// Hard limits (documented in docs/fetch.md).
+pub const FETCH_MAX_BODY: u64 = 10_485_760
+pub const FETCH_MAX_HEADERS: u64 = 65_536
+pub const FETCH_TIMEOUT_S: u64 = 30
+
+priv fn ms_text(ms: u64) -> str {
+    let frac: u64 = ms % 1000u64
+    let f: str = "${frac}"
+    while f.len() < 3u64 { f = "0${f}" }
+    "${ms / 1000u64}.${f}"
+}
+pub const FETCH_MAX_HOPS: u64 = 10
+
+priv fn failed(msg: str) -> Resp { Resp { ok: false, err: msg.clone() } }
+
+priv fn is_allowed(ip: Vec<u8>, cfg: NetCfg) -> bool {
+    for a in cfg.allow { if a == ip { return true } }
+    false
+}
+
+/// Checks the host of `u` and returns the address texts curl must be pinned to (empty for literals).
+pub fn check_host(u: Url, cfg: NetCfg) -> Result<Vec<str>, str> needs { std.sys.Dns } {
+    if u.is_ip {
+        if ip_blocked(u.ip.clone()) && !is_allowed(u.ip.clone(), cfg.clone()) && !cfg.allow_private {
+            return .Err("Refusing to fetch ${u.host}: not a public internet address")
+        }
+        return .Ok([])
+    }
+    // names that mean this machine are refused before any lookup goes out (unless the user allowed addresses)
+    if name_blocked(u.host.clone()) && cfg.allow.is_empty() && !cfg.allow_private { return .Err("Refusing to fetch ${u.host}: local names are not allowed") }
+    let addrs: Vec<str> = try { std.sys.Dns.resolve(u.host.clone())? } catch {
+        _ => return .Err("Cannot resolve host ${u.host}")
+    }
+    if addrs.is_empty() { return .Err("Cannot resolve host ${u.host}") }
+    let pins: Vec<str> = []
+    let all_allowed: bool = true
+    for t in addrs {
+        let ip = match parse_ip_text(t.clone()) { .Some(x) => x, .None => return .Err("Resolver returned an address that could not be read for ${u.host}") }
+        let ok: bool = !ip_blocked(ip.clone())
+        let al: bool = is_allowed(ip.clone(), cfg.clone())
+        if !ok && !al && !cfg.allow_private { return .Err("Refusing to fetch ${u.host}: it resolves to ${t}, which is not a public internet address") }
+        if !al && !cfg.allow_private { all_allowed = false }
+        pins.push(if ip.len() == 16u64 { "[${t}]" } else { t.clone() })
+    }
+    if name_blocked(u.host.clone()) && !all_allowed { return .Err("Refusing to fetch ${u.host}: local names are not allowed") }
+    .Ok(pins)
+}
+
+/// Absolute path of `name` in the absolute entries of `$PATH`, or none (no fallback guess).
+priv fn find_prog(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    for d in safe_path().split(":") {
+        let full: str = "${d}/${name}"
+        let hit: bool = try { std.sys.Fs.exists(full.clone())? } catch { std.sys.IoError { .. } => false }
+        if hit { return .Some(full) }
+    }
+    .None
+}
+
+priv fn curl_exit_message(code: u8) -> str {
+    match code {
+        6u8 => "Cannot resolve host",
+        7u8 => "Connection failed",
+        28u8 => "Timed out",
+        35u8 | 51u8 | 58u8 | 59u8 | 60u8 | 64u8 | 66u8 | 77u8 | 82u8 | 83u8 | 90u8 | 91u8 => "TLS certificate or handshake verification failed",
+        63u8 => "Response larger than the size limit",
+        _ => "Network error (curl exit ${code})",
+    }
+}
+
+priv fn curl_env() -> Vec<str> needs { std.sys.Env } {
+    ["PATH=${safe_path()}", "HOME=/nonexistent", "LC_ALL=C"]
+}
+
+/// The fixed argument list for one request. `-q` is first so no `.curlrc` is read. The URL is passed
+/// with `--url` after being rebuilt from the parsed form, so it can never be read as an option.
+pub fn curl_args(u: Url, pins: Vec<str>, cfg: NetCfg, limit: u64, remaining_ms: u64) -> Vec<str> {
+    let a: Vec<str> = ["-q", "--silent", "--show-error", "--noproxy", "*", "--proto", "=http,https", "--proto-redir", "=http,https",
+        "--max-redirs", "0", "--globoff", "--no-keepalive", "--max-time", ms_text(remaining_ms), "--connect-timeout", ms_text(if remaining_ms < 10000u64 { remaining_ms } else { 10000u64 }),
+        "--max-filesize", "${limit}", "--compressed", "--include", "--tlsv1.2", "--user-agent", cfg.user_agent.clone(),
+        "--header", "Accept: text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5"]
+    if !pins.is_empty() {
+        a.push("--resolve")
+        a.push("${u.host}:${u.port}:${std.text.join(pins, ",")}")
+    }
+    a.push("--url")
+    a.push(url_text(u))
+    a
+}
+
+/// Windows-1252 code points for bytes 0x80-0x9f (undefined bytes map to themselves).
+priv fn cp1252_hi(b: u8) -> u32 {
+    let t: Vec<u32> = [0x20ACu32, 0x81u32, 0x201Au32, 0x0192u32, 0x201Eu32, 0x2026u32, 0x2020u32, 0x2021u32, 0x02C6u32, 0x2030u32, 0x0160u32, 0x2039u32, 0x0152u32, 0x8Du32, 0x017Du32, 0x8Fu32,
+        0x90u32, 0x2018u32, 0x2019u32, 0x201Cu32, 0x201Du32, 0x2022u32, 0x2013u32, 0x2014u32, 0x02DCu32, 0x2122u32, 0x0161u32, 0x203Au32, 0x0153u32, 0x9Du32, 0x017Eu32, 0x0178u32]
+    t[(b - 128u8).to_u64()]
+}
+
+/// One request, no redirects, address already checked.
+pub fn get_once(u: Url, pins: Vec<str>, cfg: NetCfg, limit: u64) -> Resp needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let now: u64 = std.sys.Clock.now()
+    if cfg.deadline_ns != 0u64 && now >= cfg.deadline_ns { return failed("Timed out") }
+    let remaining_ms: u64 = if cfg.deadline_ns == 0u64 { cfg.timeout_ms } else { (cfg.deadline_ns - now) / 1_000_000u64 }
+    if remaining_ms < 20u64 { return failed("Timed out") }
+    let curl: str = match find_prog("curl") { .Some(c) => c, .None => return failed("curl is not installed (or not in PATH). bmcp fetch needs the system curl.") }
+    let cmd = std.sys.command(curl)
+    for x in curl_args(u, pins, cfg.clone(), limit, remaining_ms) { std.sys.arg(mut cmd, x) }
+    cmd.env = .Some(curl_env())
+    cmd.timeout_ns = (remaining_ms + 5000u64) * 1_000_000u64
+    try {
+        let out = std.sys.run_bytes(cmd, limit + FETCH_MAX_HEADERS)?
+        if out.timed_out { return failed("Timed out") }
+        let code_ok: bool = out.status is .Code { code } && code == 0u8
+        if !code_ok && !out.truncated {
+            let c: u8 = match out.status { .Code { code } => code, _ => 255u8 }
+            return failed(curl_exit_message(c))
+        }
+        let text: str = std.sys.decode_utf8_lossy(out.stdout)
+        // skip interim 1xx blocks, then split headers from body
+        let rest: str = text.clone()
+        let status: u64 = 0u64
+        let head: str = ""
+        let hops: u64 = 0u64
+        let skipped: u64 = 0u64
+        while hops < 8u64 {
+            let p: u64 = match find_pos(rest.clone(), "\r\n\r\n") { .Some(x) => x, .None => return failed("Malformed HTTP response (no header end)") }
+            head = rest[0u64..p].clone()
+            let after: str = rest[p + 4u64..rest.len()].clone()
+            let first: str = head.split("\r\n")[0u64].clone()
+            let toks: Vec<str> = first.split(" ")
+            status = if toks.len() >= 2u64 { parse_num(toks[1u64].clone()) } else { 0u64 }
+            if status >= 100u64 && status < 200u64 && status != 101u64 { rest = after; hops = hops + 1u64; skipped = skipped + 1u64; continue }
+            rest = after
+            break
+        }
+        if status < 200u64 || status > 599u64 { return failed("Malformed HTTP status") }
+        let ctype: str = ""
+        let loc: str = ""
+        let lines: Vec<str> = head.split("\r\n")
+        let li: u64 = 1u64
+        while li < lines.len() {
+            let ln: str = lines[li].clone()
+            li = li + 1u64
+            match find_pos(ln.clone(), ":") {
+                .Some(c) => {
+                    let name: str = ascii_lower(ln[0u64..c].trim())
+                    let val: str = ln[c + 1u64..ln.len()].trim().clone()
+                    if name == "content-type" { ctype = val.clone() }
+                    if name == "location" { loc = val.clone() }
+                },
+                .None => (),
+            }
+        }
+        // declared Latin-1 / Windows-1252 bodies are decoded byte for byte (the other 8-bit charsets are not handled)
+        let cl: str = charset_norm(ctype.clone())
+        let cut_raw: bool = false
+        let converted: bool = false
+        // whole parameter value only: "iso-8859-15" must not match "iso-8859-1" (cl ends with ";" and has no spaces)
+        let is_cp: bool = cl.contains(";charset=windows-1252;") || cl.contains(";charset=cp1252;") || cl.contains(";charset=x-cp1252;")
+        let is_l1: bool = cl.contains(";charset=iso-8859-1;") || cl.contains(";charset=latin1;") || cl.contains(";charset=iso8859-1;") || cl.contains(";charset=l1;") || cl.contains(";charset=us-ascii;")
+        if is_cp || is_l1 {
+            // body start in the raw bytes: after the (skipped interim blocks + 1) header terminators
+            let want: u64 = skipped + 1u64
+            let found: u64 = 0u64
+            let pos: u64 = 0u64
+            let start: u64 = 0u64
+            let have: bool = false
+            let nb: u64 = out.stdout.len()
+            while pos + 3u64 < nb {
+                if out.stdout[pos] == 13u8 && out.stdout[pos + 1u64] == 10u8 && out.stdout[pos + 2u64] == 13u8 && out.stdout[pos + 3u64] == 10u8 {
+                    found = found + 1u64
+                    if found == want { start = pos + 4u64; have = true; break }
+                    pos = pos + 4u64
+                } else { pos = pos + 1u64 }
+            }
+            if have {
+                let end: u64 = if nb - start > limit { cut_raw = true; start + limit } else { nb }
+                let raw = out.stdout.slice(start, end)
+                let o: str = ""
+                let cp: bool = is_cp
+                for b in raw { std.text.push_scalar(mut o, if cp && b >= 128u8 && b < 160u8 { cp1252_hi(b) } else { b.to_u32() }) }
+                rest = o
+                converted = true
+            }
+        }
+        let truncated: bool = out.truncated || cut_raw || (!converted && rest.len() > limit)
+        if !converted && rest.len() > limit { rest = rest[0u64..rest.floor_char_boundary(limit)].clone() }
+        Resp { ok: true, status, ctype, location: loc, body: rest.clone(), truncated }
+    } catch {
+        std.sys.IoError { kind, path } => failed("Cannot run curl: ${kind.message()}")
+    }
+}
+
+priv fn parse_num(s: str) -> u64 {
+    let v: u64 = 0u64
+    for c in s.chars() {
+        if c < 48u32 || c > 57u32 { return 0u64 }
+        v = v * 10u64 + (c - 48u32).to_u64()
+        if v > 100000u64 { return 0u64 }
+    }
+    v
+}
+
+/// GET with manual redirects. Every hop is parsed, resolved, checked and pinned again.
+pub fn guarded_get(start: Url, cfg: NetCfg, limit: u64) -> Result<(Resp, Url), str> needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Dns, std.sys.Clock } {
+    let u: Url = start.clone()
+    let hop: u64 = 0u64
+    while hop <= FETCH_MAX_HOPS {
+        let pins: Vec<str> = check_host(u.clone(), cfg.clone())?
+        let r: Resp = get_once(u.clone(), pins, cfg.clone(), limit)
+        if !r.ok { return .Err(r.err.clone()) }
+        if r.ctype.len() > 200u64 { r.ctype = r.ctype[0u64..r.ctype.floor_char_boundary(200u64)].clone() }
+        if (r.status == 301u64 || r.status == 302u64 || r.status == 303u64 || r.status == 307u64 || r.status == 308u64) && !r.location.is_empty() {
+            u = resolve_location(u.clone(), r.location.clone())?
+            hop = hop + 1u64
+            continue
+        }
+        return .Ok((r, u))
+    }
+    .Err("Too many redirects (more than ${FETCH_MAX_HOPS})")
+}
+
+/// Content-Type reduced to ";param=value;param=value;" in lower case without blanks. Quoted values are dropped
+/// (their text must not be read as parameters) except the value of `charset`, whose quotes are removed.
+priv fn charset_norm(ct: str) -> str {
+    let l: str = ascii_lower(ct)
+    let out: str = ";"
+    let inq: bool = false
+    let keep: bool = false
+    for i in 0..l.len() {
+        let c: u8 = l.byte(i)
+        if inq {
+            if c == 34u8 || c == 39u8 { inq = false; continue }
+            if keep { std.text.push_scalar(mut out, c.to_u32()) }
+            continue
+        }
+        if c == 34u8 || c == 39u8 { inq = true; keep = out.ends_with("charset="); continue }
+        if c == 32u8 || c == 9u8 { continue }
+        std.text.push_scalar(mut out, c.to_u32())
+    }
+    out.push(";")
+    out
+}

@@ -230,9 +230,9 @@ priv fn parse_attrs(s: str, from: u64, end: u64) -> Attrs {
             "href" => a.href = decode(val),
             "src" => a.src = decode(val),
             "alt" => a.alt = decode(val),
-            "class" => { a.mark.push(" "); a.mark.push(lower(val).replace(" ", "  ")) },
-            "id" => { a.mark.push(" id_"); a.mark.push(lower(val).replace(" ", "_")) },
-            "role" => { a.mark.push(" role_"); a.mark.push(lower(val)) },
+            "class" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 2048u64 { val[0u64..val.floor_char_boundary(2048u64)].clone() } else { val.clone() }; a.mark.push(" "); a.mark.push(lower(v).replace(" ", "  ")) } },
+            "id" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" id_"); a.mark.push(lower(v).replace(" ", "_")) } },
+            "role" => { if a.mark.len() < 4096u64 { let v: str = if val.len() > 256u64 { val[0u64..val.floor_char_boundary(256u64)].clone() } else { val.clone() }; a.mark.push(" role_"); a.mark.push(lower(v)) } },
             "hidden" => a.mark.push(" hiddenattr"),
             "aria-hidden" => { if lower(val) == "true" { a.mark.push(" hiddenattr") } },
             _ => (),
@@ -670,7 +670,9 @@ priv fn emit(d: Doc, id: u64, mut w: W, prefix: str) {
             }
         },
         "pre" => {
-            let code: str = raw_text(d, id)
+            let code0: str = raw_text(d, id)
+            // a code block is cut at 512 KiB: nested quotes and lists re-copy it once per level
+            let code: str = if code0.len() > 524_288u64 { "${code0[0u64..code0.floor_char_boundary(524_288u64)]}\n[code block cut at 512 KiB]" } else { code0.clone() }
             let lines: Vec<str> = code.split("\n")
             let body: str = ""
             let first: bool = true

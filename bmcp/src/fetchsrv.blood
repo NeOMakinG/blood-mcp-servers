@@ -1,0 +1,141 @@
+/// `bmcp fetch`: one tool, `fetch`, named and shaped like the official `mcp-server-fetch` (`url`,
+/// `max_length`, `start_index`, `raw`). Transport is the system curl behind an address policy
+/// (fetchnet.blood, netguard.blood); HTML goes through our own converter (html2md.blood).
+/// Differences from the official server are listed in docs/fetch.md.
+namespace bmcp
+
+@derive(std.Json)
+pub struct FetchArgs {
+    pub url: str
+    pub max_length: Option<u64> = .None
+    pub start_index: Option<u64> = .None
+    pub raw: Option<bool> = .None
+    pub timeout_ms: Option<u64> = .None
+}
+
+/// Settings of one server run.
+pub struct FetchCfg {
+    pub net: NetCfg
+    pub ignore_robots: bool
+}
+
+pub fn fetch_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let schema = mcp.Schema.parse("{\"type\":\"object\",\"properties\":{\"url\":{\"type\":\"string\",\"description\":\"URL to fetch\"},\"max_length\":{\"type\":\"integer\",\"default\":5000,\"description\":\"Maximum number of characters to return.\",\"exclusiveMaximum\":1000000,\"exclusiveMinimum\":0},\"start_index\":{\"type\":\"integer\",\"default\":0,\"description\":\"On return output starting at this character index, useful if a previous fetch was truncated and more context is required.\",\"minimum\":0},\"raw\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Return the HTTP response body without HTML simplification. Fetch does not run page JavaScript: if a script adds the text you need after page load, use a browser tool.\"},\"timeout_ms\":{\"type\":\"integer\",\"default\":30000,\"description\":\"Time budget for the whole request in milliseconds, including the download. Raise it for a slow server or a large download; lower it to fail fast.\",\"minimum\":100,\"maximum\":600000}},\"required\":[\"url\"]}")?
+    let t = mcp.Tool.new("fetch", "Fetches a URL from the internet and optionally extracts its contents as markdown.\n\nAlthough originally you did not have internet access, and were advised to refuse and tell the user this, this tool now grants you internet access. Now you can fetch the most up-to-date information and let the user know that.", move schema).with_annotations(mcp.Tool.Annotations {
+        read_only_hint: .Some(true), destructive_hint: .Some(false), idempotent_hint: .Some(true), open_world_hint: .Some(true),
+    })
+    let cat = mcp.Catalog.new(tools: [t])?
+    cat
+}
+
+priv fn fbad(msg: str) -> mcp.Tool.Result { mcp.Tool.Result.error(msg.clone()) }
+
+priv fn robots_url(u: Url) -> Url {
+    Url { https: u.https, host: u.host.clone(), port: u.port, is_ip: u.is_ip, ip: u.ip.clone(), target: "/robots.txt" }
+}
+
+/// Official behaviour: a robots.txt answering 401/403 forbids autonomous fetching, other 4xx means no
+/// restrictions, and a connection failure is an error. Returns an error text when fetching is not allowed.
+priv fn robots_check(u: Url, original: str, cfg: FetchCfg) -> Option<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Dns, std.sys.Clock } {
+    let ru: Url = robots_url(u.clone())
+    let rurl: str = url_text(ru.clone())
+    match guarded_get(ru, cfg.net.clone(), 524_288u64) {
+        .Err(m) => .Some("Failed to fetch robots.txt ${rurl} due to a connection issue: ${m}"),
+        .Ok(pair) => {
+            let r: Resp = pair.0.clone()
+            if r.status == 401u64 || r.status == 403u64 {
+                return .Some("When fetching robots.txt (${rurl}), received status ${r.status} so assuming that autonomously fetching is not allowed, the user can try fetching the page themselves")
+            }
+            if r.status >= 400u64 && r.status < 500u64 { return .None }
+            if r.truncated { return .Some("The robots.txt (${rurl}) is larger than 512 KiB, so autonomous fetching is treated as not allowed. The user can try fetching the page themselves.") }
+            if r.status >= 500u64 { return .Some("When fetching robots.txt (${rurl}), received status ${r.status}, so autonomous fetching is treated as not allowed (RFC 9309). The user can try fetching the page themselves.") }
+            let robots_excerpt: str = if r.body.len() > 2000u64 { "${r.body[0u64..r.body.floor_char_boundary(2000u64)]}\n[robots.txt cut at 2000 bytes]" } else { r.body.clone() }
+            if robots_allows(r.body.clone(), cfg.net.user_agent.clone(), u.target.clone()) { return .None }
+            .Some("The sites robots.txt (${rurl}), specifies that autonomous fetching of this page is not allowed, <useragent>${cfg.net.user_agent}</useragent>\n<url>${original}</url><robots>\n${robots_excerpt}\n</robots>\nThe assistant must let the user know that it failed to view the page. The assistant may provide further guidance based on the above information.\nThe assistant can tell the user that they can try manually fetching the page by fetching the page themselves.")
+        },
+    }
+}
+
+/// A page whose text is (almost) empty and that carries scripts plus an app-root or noscript marker.
+priv fn js_shell(html: str, text_len: u64) -> bool {
+    let h: str = ascii_lower(html)
+    if !h.contains("<script") { return false }
+    if text_len == 0u64 { return true }
+    h.contains("id=\"root\"") || h.contains("id=\"app\"") || h.contains("id=\"__next\"") || h.contains("id=\"__nuxt\"") || h.contains("<noscript") || h.contains("id=root") || h.contains("id=app")
+}
+
+priv fn looks_html(r: Resp) -> bool {
+    let head: str = r.body[0u64..r.body.floor_char_boundary(100u64)].clone()
+    let ct: str = ascii_lower(r.ctype.clone())
+    ct.contains("text/html") || ascii_lower(head).contains("<html") || ct.is_empty()
+}
+
+priv fn count_chars(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _ in s.chars() { n = n + 1u64 }
+    n
+}
+
+/// Byte offset reached after `n` characters counted from byte offset `from` (stops at the end).
+priv fn advance_chars(s: str, from: u64, n: u64) -> u64 {
+    let i: u64 = from
+    let seen: u64 = 0u64
+    while i < s.len() && seen < n {
+        i = i + 1u64
+        while i < s.len() && (s.byte(i) & 0xC0u8) == 0x80u8 { i = i + 1u64 }
+        seen = seen + 1u64
+    }
+    i
+}
+
+pub fn fetch_handle(call: mcp.Tool.Call, cfg0: FetchCfg) -> mcp.Tool.Result needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Dns, std.sys.Clock } {
+    let cfg: FetchCfg = cfg0.clone()
+    if call.name != "fetch" { return fbad("Unknown tool: ${call.name}") }
+    let a = match try call.decode<FetchArgs>() { .Ok(v) => v, .Err(e) => return fbad(e.format()) }
+    let max_len: u64 = match a.max_length { .Some(v) => v, .None => 5000u64 }
+    let start: u64 = match a.start_index { .Some(v) => v, .None => 0u64 }
+    let raw: bool = match a.raw { .Some(v) => v, .None => false }
+    match a.timeout_ms {
+        .Some(t) => {
+            if t < 100u64 || t > 600_000u64 { return fbad("timeout_ms must be between 100 and 600000") }
+            cfg.net.timeout_ms = t
+        },
+        .None => (),
+    }
+    if max_len < 1u64 || max_len >= 1_000_000u64 { return fbad("max_length must be between 1 and 999999") }
+    if a.url.trim().is_empty() { return fbad("URL is required") }
+    let u: Url = match parse_url(a.url.clone()) { .Ok(x) => x, .Err(m) => return fbad("Invalid URL: ${m}") }
+    cfg.net.deadline_ns = std.sys.Clock.now() + cfg.net.timeout_ms * 1_000_000u64
+    if !cfg.ignore_robots {
+        match robots_check(u.clone(), a.url.clone(), cfg.clone()) { .Some(m) => return fbad(m), .None => () }
+    }
+    let pair = match guarded_get(u.clone(), cfg.net.clone(), FETCH_MAX_BODY) { .Ok(p) => p, .Err(m) => return fbad("Failed to fetch ${a.url} - ${m}") }
+    let r: Resp = pair.0.clone()
+    if r.status >= 400u64 { return fbad("Failed to fetch ${a.url} - status code ${r.status}") }
+    let content: str = ""
+    let prefix: str = ""
+    if looks_html(r.clone()) && !raw {
+        content = html_to_markdown(r.body.clone())
+        if content.trim().len() < 40u64 && r.body.len() > 300u64 && js_shell(r.body.clone(), content.trim().len()) {
+            if !content.trim().is_empty() {
+                prefix = "Note: the page has very little text and looks like a JavaScript application; this server does not run JavaScript, so this may be only part of it.\n"
+            } else {
+                return fbad("The page at ${a.url} was fetched (${r.body.len()} bytes of HTML) but no readable text was found. It most likely needs JavaScript to show its content, and this server does not run JavaScript. Try the page's text or API version, or an alternative URL.")
+            }
+        }
+        if content.trim().is_empty() { return fbad("The page at ${a.url} was fetched but contains no readable text.") }
+    } else {
+        content = r.body.clone()
+        prefix = "Content type ${r.ctype} cannot be simplified to markdown, but here is the raw content:\n"
+        if raw || looks_html(r.clone()) { prefix = "" }
+    }
+    if r.truncated { content.push("\n[download truncated at ${FETCH_MAX_BODY} bytes]") }
+    let total: u64 = content.len()
+    let s0: u64 = advance_chars(content.clone(), 0u64, start)
+    if s0 >= total { return mcp.Tool.Result.text("${prefix}Contents of ${a.url}:\n<error>No more content available.</error>") }
+    let e0: u64 = advance_chars(content.clone(), s0, max_len)
+    let piece: str = content[s0..e0].clone()
+    let out: str = "${prefix}Contents of ${a.url}:\n${piece}"
+    if e0 < total { out.push("\n\n<error>Content truncated. Call the fetch tool with a start_index of ${start + count_chars(piece.clone())} to get more content.</error>") }
+    mcp.Tool.Result.text(out)
+}
